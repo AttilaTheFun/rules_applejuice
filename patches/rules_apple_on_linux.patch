@@ -208,7 +208,7 @@ index cb0630c..c3af248 100644
          "--infoplist-path", args.infoplist,
          "--temp-dir-path", ssu_dir,
 diff --git a/tools/environment_plist/environment_plist.sh b/tools/environment_plist/environment_plist.sh
-index 1dca56d..1311e2b 100755
+index 1dca56d..8416394 100755
 --- a/tools/environment_plist/environment_plist.sh
 +++ b/tools/environment_plist/environment_plist.sh
 @@ -47,7 +47,7 @@ shift
@@ -229,25 +229,27 @@ index 1dca56d..1311e2b 100755
  fi
  
  PLATFORM_PLIST="${PLATFORM_DIR}"/Info.plist
-@@ -64,9 +64,9 @@ PLIST="${TEMPDIR}/env.plist"
+@@ -64,9 +64,11 @@ PLIST="${TEMPDIR}/env.plist"
  trap 'rm -rf "${TEMPDIR}"' ERR EXIT
  
  os_build=$(sw_vers -buildVersion)
 -compiler=$(/usr/libexec/PlistBuddy -c "Print :DefaultProperties:DEFAULT_COMPILER" "${PLATFORM_PLIST}")
 -xcodebuild_version_sdk_output=$(/usr/bin/xcrun xcodebuild -version -sdk "${PLATFORM}" 2>/dev/null)
 -xcodebuild_version_output=$(/usr/bin/xcrun xcodebuild -version 2>/dev/null)
-+compiler=$(PlistBuddy -c "Print :DefaultProperties:DEFAULT_COMPILER" "${PLATFORM_PLIST}")
++# (PlistBuddy on PATH where it is there: rules_applejuice's forwarder on Linux; a Mac's own otherwise)
++PLISTBUDDY=$(command -v PlistBuddy || echo /usr/libexec/PlistBuddy)
++compiler=$("${PLISTBUDDY}" -c "Print :DefaultProperties:DEFAULT_COMPILER" "${PLATFORM_PLIST}")
 +xcodebuild_version_sdk_output=$(xcrun xcodebuild -version -sdk "${PLATFORM}" 2>/dev/null)
 +xcodebuild_version_output=$(xcrun xcodebuild -version 2>/dev/null)
  # Parses 'PlatformVersion N.N' into N.N.
  platform_version=$(echo "${xcodebuild_version_sdk_output}" | grep PlatformVersion | cut -d ' ' -f2)
  # Parses 'ProductBuildVersion NNNN' into NNNN.
-@@ -79,7 +79,7 @@ xcode_version_string=$(echo "${xcodebuild_version_output}" | grep Xcode | cut -d
+@@ -79,7 +81,7 @@ xcode_version_string=$(echo "${xcodebuild_version_output}" | grep Xcode | cut -d
  # Converts '7.1' -> 0710, and '7.1.1' -> 0711.
  xcode_version=$(/usr/bin/printf '%02d%d%d\n' $(echo "${xcode_version_string//./ }"))
  
 -/usr/libexec/PlistBuddy \
-+PlistBuddy \
++"${PLISTBUDDY}" \
      -c "Add :DTPlatformBuild string ${platform_build:-""}" \
      -c "Add :DTSDKBuild string ${sdk_build:-""}" \
      -c "Add :DTPlatformVersion string ${platform_version:-""}" \
