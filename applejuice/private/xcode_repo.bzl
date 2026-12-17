@@ -159,7 +159,8 @@ echo "applejuice: macOS is up; $rc written"
     rctx.file("down.sh", """#!/bin/sh
 set -eu
 state="${{XDG_CACHE_HOME:-$HOME/.cache}}/applejuice/{key}"
-exec {bin}/applejuice down {tree} --prefix "$state/prefix" --state "$state/run" --launcher {launcher} "$@"
+exec {bin}/applejuice down {tree} --prefix "$state/prefix" --state "$state/run" --launcher {launcher} \\
+  $(test -x {bin}/mtlvk && echo --mtlvk {bin}/mtlvk) "$@"
 """.format(key = rctx.attr.key, bin = str(runtime), tree = tree, launcher = rctx.attr.launcher), executable = True)
 
     rctx.file("paths.bzl", "DEVELOPER_DIR = %r\nROOT_DIR = %r\nAPPLE_DEVELOPER_DIR = %r\n" % (
