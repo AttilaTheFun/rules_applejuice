@@ -128,3 +128,13 @@ Apple-branded hardware).
   Store's Xcode 27.2 (the CI image's, which has `_MASReceipt`): 1,995 binaries differ only in their signatures (the
   App Store's are re-signed with a timestamp; the same CDHashes, every one sampled), and some SDK headers' modes
   (444 in the xip, 644 there). The code is the same.
+- **The runtime** (fanotify over a boot, an Xcode Swift compile and an actool compile): of Darling's installed tree
+  (683 MB, 41,762 files) only 75 files are opened (39 MB: `usr/lib/system`, the libraries juicebox's iokitd loads,
+  mldr, applehost); its Linux programs (`darling`, `darlingserver`, `mldr`; `mtlvk`, the GPU's host) link only glibc,
+  libstdc++, libcrypto, zlib and zstd, and mtlvk loads the host's Vulkan loader and Mesa's software driver (lavapipe,
+  with libLLVM). Six files hold absolute install paths (`mldr`'s interpreter, `/opt/darling-glibc`, among them).
+  Today's boot scripts (juicebox's `boot.sh`, `juicebox-ci`) also call bash, python3, `ip`, `pgrep`, `taskset`.
+  So the bundle is: those Linux programs with their libraries and their own glibc and loader (the interpreter path
+  written in at fetch time, the repository's absolute path, over a fixed-length placeholder), Darling's opened files
+  (with a margin: its whole `usr/lib/system`, iokitd's closure), mtlvk with lavapipe and the Vulkan loader, and the
+  boot logic as a Swift program instead of the scripts. A few tens of MB compressed, before mtlvk and Mesa.
