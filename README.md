@@ -30,3 +30,36 @@ Not released yet: see [docs/design.md](docs/design.md) for the design and what h
   or `file://`).
 - Xcode's and macOS's license terms are yours to meet, as on a Mac: Apple's software licensed for Apple-branded
   hardware. Xcode's license is accepted by you, in your MODULE.bazel, never by default.
+
+## Use
+
+In your `MODULE.bazel` (examples/ios_app has the whole of it):
+
+```starlark
+bazel_dep(name = "rules_applejuice", version = "…")
+# rules_apple and rules_swift with rules_applejuice's two patches (patches/): from AttilaTheFun/bazel_registry
+bazel_dep(name = "rules_apple", version = "5.3.1.applejuice.1")
+bazel_dep(name = "rules_swift", version = "4.2.2.applejuice.1")
+
+applejuice = use_extension("@rules_applejuice//applejuice:extensions.bzl", "applejuice")
+applejuice.xcode(urls = ["file:///…/Xcode_27.2.xip"], sha256 = "…", accept_xcode_license = True)
+applejuice.macos(urls = ["https://updates.cdn-apple.com/…/UniversalMac_27.0.1_26A434_Restore.ipsw"], sha256 = "…")
+applejuice.runtime(…)  # juicebox's runtime
+use_repo(applejuice, "applejuice")
+```
+
+and in `.bazelrc`: `try-import %workspace%/.applejuice.bazelrc`. Then, before building:
+
+```sh
+bazel run @applejuice//:up     # boots macOS on Apple's files; writes .applejuice.bazelrc (don't commit it)
+bazel build //your:app
+bazel run @applejuice//:down
+```
+
+The toolchains are a Mac's own, declared for a Linux execution platform: apple_support's cc toolchain (its
+wrapped_clang built by Xcode's clang and run in macOS) and rules_swift's Xcode toolchain, so every action's command line
+is what a Mac's would be; each tool runs in macOS through a forwarder (juicebox's ajrun). The patches let rules_apple
+run its Apple actions on Linux and find macOS's programs on PATH, and rules_swift's worker find `swiftc` on PATH; neither
+changes what a Mac builds.
+
+Measured: examples/ios_app's `.ipa` is byte for byte a Mac's with the same Xcode (its test, `HelloJuice_is_the_macs`).
