@@ -110,7 +110,7 @@ mkdir -p "$state"
   --jobs {bin}/disabled-jobs.json --ajd {bin}/ajd.c "$@"
 rc="${{BUILD_WORKSPACE_DIRECTORY:-.}}/.applejuice.bazelrc"
 cat > "$rc" <<RC
-# rules_applejuice: Apple builds through macOS booted by \`bazel run @applejuice//:up\` (written by it; not to commit)
+# rules_applejuice: Apple builds through macOS booted by bazel run @applejuice//:up (written by it; not to commit)
 build --extra_toolchains=@applejuice//:all
 build --xcode_version_config=@applejuice//:host_xcodes
 build --action_env=APPLEJUICE_SOCKET=$state/run/aj.sock
