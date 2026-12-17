@@ -15,167 +15,119 @@ judges it. Visor's iOS app is the proof; the first release ships once it passes.
 bazel_dep(name = "rules_applejuice", version = "0.1.0")
 
 applejuice = use_extension("@rules_applejuice//applejuice:extensions.bzl", "applejuice")
+applejuice.runtime(urls = ["https://github.com/AttilaTheFun/juicebox/releases/…"], sha256 = "…")  # juicebox's code
+# either Apple's two files ...
 applejuice.xcode(
-    url = "file:///srv/apple/Xcode_27.2.xip",          # or https://, their own mirror
+    urls = ["file:///srv/apple/Xcode_27.2.xip"],  # your own copy: a private store or a file, never a public URL
     sha256 = "…",
+    accept_xcode_license = True,                   # yours to accept; never a default
 )
-applejuice.macos(
-    url = "https://updates.cdn-apple.com/…/UniversalMac_27.0.1_26A434_Restore.ipsw",
-    sha256 = "…",
-)
+applejuice.macos(urls = ["https://updates.cdn-apple.com/…/UniversalMac_27.0.1_26A434_Restore.ipsw"], sha256 = "…")
+# ... or one archive made from them: the fast form
+applejuice.toolchain(urls = ["https://artifacts.example.internal/applejuice-27B52-26A434-ios.tar.zst"], sha256 = "…")
 use_repo(applejuice, "applejuice")
 register_toolchains("@applejuice//:all")
 ```
 
-Or, instead of the two, one archive of only the files the toolchain needs (Logan, 2026-12-17):
+## Apple's files: an ordinary Bazel dependency (Logan, 2026-12-17)
 
-```starlark
-applejuice.toolchain(
-    url = "https://artifacts.example.internal/applejuice/xcode-27.2-macos-26A434-ios.tar.zst",  # theirs, private
-    sha256 = "…",
-)
-```
+`@applejuice_apple_files` is a repository like any other. It is fetched only when a target being built needs it (its
+toolchain resolves to it), or on `bazel fetch` / `bazel vendor`, never before. Every download goes through Bazel's
+downloader, so the downloader config, the repository cache, `--distdir` and `bazel vendor` work as for any dependency,
+and each file is checked against its sha256. The rule (applejuice/private/apple_files.bzl) unpacks with juicebox's
+runtime (`@applejuice_runtime`: juicebox's code only).
 
-The archive is made from the first form: `bazel build @rules_applejuice//toolchain:archive` (with the xip and IPSW
-configured) writes `applejuice-<xcode build>-<macos build>-<platforms>.tar.zst`. It is deterministic (entries
-sorted, owners normalized, Apple's own times kept, zstd at a fixed level and no threads' framing differences), so
-the same xip and IPSW always give the same bytes and sha256: a team can pin it and fetch a few GB instead of ~30 GB,
-with no unpacking. What goes in:
+Two forms, the same toolchain, the user's choice:
 
-- from Xcode, only the platforms asked for (`platforms = ["ios"]` keeps iPhoneOS, iPhoneSimulator and MacOSX, the
-  host's) and the default toolchain;
-- from macOS, the dyld cache (baked for applehost) and the files outside it that the toolchain's tools touch: found by
-  tracing (applehost reports every path an Apple process opens, stats or maps) while the archive's own check runs,
-  plus a reviewed allowlist (launchd's jobs the tools reach over XPC, their plists and data);
-- the check that it is enough: the archive's target builds its test projects (a Swift and an Objective-C package,
-  asset catalogs, storyboards, a Metal library, an iOS app) both from the full inputs and from the archive, and fails
-  unless every output is identical. Visor's IPA is the release proof of the same.
+- **The xip and the IPSW.** More to download (2 GB and 26.6 GB) and more to unpack: 373 s from the files to a complete
+  tree, measured on a lease (the root, Xcode, Xcode's first launch, the license, the build user). The IPSW's disk images
+  are encrypted (AEA), and their key isn't in the IPSW: each image's header names a URL on Apple's key server, which
+  the rule fetches with `repository_ctx.download` too (through the downloader config). Integrity rests on the IPSW's
+  sha256 and on AEA's own authentication: a wrong key fails loudly. For a fully offline IPSW form, a key can be pinned
+  by its sha256 (`applejuice.aea_key(dmg = …, sha256 = …)`), but needn't be.
+- **The derived archive** (`.tar.zst`, made from the first form by `bazel build @rules_applejuice//toolchain:archive`):
+  downloaded and extracted, nothing else. A few GB, no key server: the form to prefer, for CI above all.
 
-The archive holds Apple's files: the user keeps it where only they can reach it, as the xip and IPSW themselves.
-**Publishing one (a public URL, a public release, a public registry) would redistribute Apple's software, which
-isn't allowed.** Its URL in MODULE.bazel is a private one (an internal artifact store, `file://`).
+**The rule is deterministic**: files it writes carry a fixed time, receipts their fixed dates and tokens, the build
+user a salt and UUID derived from it, and plists are written sorted. Two fetches from nothing give the same tree
+(measured: the same digest over 715,916 entries), so it can declare itself reproducible and Bazel's repository contents
+cache (`--repo_contents_cache`) can share one tree across output bases. Without that cache, **each output base holds its
+own tree, about 45 GB.**
 
-Bazel fetches none of these files. The extension's repository holds only their identity (the sha256s) and URLs; the
-launcher fetches each file the first time an action on the machine needs it (`https://` or `file://`, the user's
-URLs or a mirror), checks its sha256 before unpacking anything, and keeps the result in its store (below, "Fetching:
-on demand only"). Nothing is downloaded from Apple unless the user's URL says so.
+**What it costs in a throwaway CI container:** a container whose repository cache is empty fetches Apple's files on its
+first build that needs them, even when every action is then a remote cache hit, because the toolchain resolves to the
+repository. That is where the derived archive matters (a few GB, extracted in seconds), and where a mirror near the
+container keeps it fast (Nimbus serves both the xip and the IPSW by sha256 to its leases: the IPSW reached a lease in
+21 s).
 
-**Vendoring and offline use.** `bazel vendor` doesn't capture Apple's files: only their identity is a Bazel
-repository. For a machine without network access, `applejuice fetch` fills the launcher's store ahead of time. A
-vendor folder holding them, or the store, must never be committed to a repository: that would redistribute Apple's
-software.
+**The tree is complete only when `applejuice-complete.json` is written, last** (the identity, the rule's version, the
+tree's digest and entry count). The launcher refuses a tree without it, so a half-unpacked repository never runs.
+
+**Vendoring and offline use.** `bazel vendor` captures the tree, Apple's files included (measured: 8 s; its absolute
+symlinks, such as `dev -> /Volumes/SystemRoot/dev`, kept as they are, neither rewritten nor rejected; a build from the
+vendor directory with no repository cache took 1.7 s and gave the same digest). **A vendor directory holding it must
+never be committed, and an archive made from it must never be published: either would redistribute Apple's software,
+which isn't allowed.** The archive's URL is a private one (an internal artifact store, `file://`).
+
+## Apple's files are not action inputs (Bazel's Xcode model)
+
+Declaring 715,916 files and 45 GB as inputs would have Bazel stat and hash them for every action and send them to
+remote execution. So, as Bazel's own Xcode support on a Mac does with Xcode, the toolchain's files are reached by
+the repository's path, not declared:
+
+- the action key carries the toolchain's identity: every input's sha256 and the rule's version
+  (`xcode:<sha256>+macos:<sha256>+rule:<n>`, or `toolchain:<sha256>+rule:<n>`), so a change of input or of the rule
+  re-keys every action;
+- the launcher refuses a tree without its marker, or whose marker names another identity;
+- the actions that run Apple's tools are tagged `no-remote` (never remote execution), and `no-remote-cache` wherever
+  Apple's bytes could reach an output (`@rules_applejuice//toolchain:archive`, whose output is Apple's files, also
+  `no-cache`);
+- a sandbox that hides those paths (`--experimental_use_hermetic_linux_sandbox`, say) needs them mounted
+  (`--sandbox_add_mount_pair`); Bazel's default linux-sandbox shows them (measured in spike 1).
 
 ## Repositories the extension makes
 
-Small ones only: none holds an Apple file.
-
 | repository | from | holds |
 |---|---|---|
-| `applejuice_runtime` | juicebox's release (sha256-pinned) | Darling, applehost, mldr, the mtlvk host, the launcher (`ajd`, `ajrun`), `applejuice` (`unxip`, the APFS extractor, `dscbake`, make-root, up), their own libraries: juicebox's code only |
-| `applejuice` | the user's MODULE.bazel | the toolchain's identity and inputs (URLs, sha256s, the license acceptance), and the toolchains: Swift, C/ObjC, linker, actool, ibtool, metal, plus the `xcode_config` rules_apple reads |
+| `applejuice_runtime` | juicebox's release (sha256-pinned), or a local path (development) | `applejuice` (make-root, first launch, license, up), `unxip`, `dscbake`, `ajrun`, `ipsw` (blacktop's, MIT), and later Darling, applehost and mtlvk: juicebox's code and its dependencies', never Apple's |
+| `applejuice_apple_files` | the user's xip and IPSW, or their archive | Apple's root with Xcode in it, unpacked; `applejuice-complete.json` last |
+| `applejuice` | the user's MODULE.bazel | the toolchain's identity and inputs, and the toolchains |
 
-Apple's files go to the launcher's store, not to a repository: an IPSW's root and an Xcode take ~45 GB unpacked, once
-per machine (not per output base).
+## The launcher
 
-## Fast in throwaway containers (Logan, 2026-12-17)
+`applejuice up` boots macOS on the repository's tree, as Darling's lower layer, with a writable prefix of its own (an
+overlay's upper layer, outside the repository, so that the repository stays as fetched), and starts `ajd` in it.
+`ajrun` is each action's executable: it hands its argv, environment, working directory and descriptors to `ajd`,
+which runs the tool in macOS (17 ms a call). One booted macOS serves a Bazel server, started by its first action that
+needs it (a persistent worker, outside the actions' sandboxes).
 
-CI containers start empty, so whatever Bazel fetches it fetches every time. Four layers, cheapest first:
+## Containers: Darling's root mode for now, a stock container next (Logan, 2026-12-17)
 
-1. **Nothing at all on a fully cached build.** Apple's files are not action inputs Bazel hashes (Bazel's own Xcode
-   support does the same on a Mac: actions are keyed by the Xcode version, not by Xcode's files). Every action carries
-   the toolchain's identity (the archive's sha256, or the xip's and IPSW's) in its key, and the files are
-   materialized on the machine only when an action actually runs there, by the launcher, on first use. A build whose
-   actions all hit the remote cache never downloads or unpacks them.
-2. **Already on the machine.** `applejuice.toolchain(path = "/opt/applejuice")`: when that directory holds a toolchain
-   whose recorded sha256 matches, it is used in place (no copy). For a CI image built with it, or a kept volume (a
-   Nimbus lease's `volumes`), or a developer's disk shared by all their workspaces.
-3. **Near and compressed.** The launcher fetches the archive (a few GB of zstd) over the local network by sha256 (a
-   mirror in `APPLEJUICE_MIRRORS`, the same rewrite as Bazel's downloader config, such as Nimbus' file server), and
-   unpacks it with every core: seconds, not minutes.
-4. **macOS already up.** The booted macOS the launcher uses comes up in about 4 s; one serves every action of the
-   Bazel server.
+**For now (temporary):** Darling's root mode, the mode juicebox's CI uses: the container's root user, Darling's setuid
+launcher, and in Docker four flags, plus an init that reaps and a volume for the prefix:
 
-Layer 1 makes hermeticity rest on the identity in the key, as on a Mac. The launcher refuses to run an action whose
-toolchain on disk doesn't match the identity it was keyed with.
+    docker run --init --cap-add SYS_ADMIN --security-opt seccomp=unconfined --security-opt apparmor=unconfined \
+      --security-opt systempaths=unconfined -v <volume>:<volume> ...
 
-## Fetching: on demand only (Logan, 2026-12-17)
+Measured on a Nimbus lease: macOS booted whole (WindowServer, loginwindow; 173 processes), the launcher listening after
+3 s, `xcrun --show-sdk-path` in 1 s, a first swiftc compile in 11 s.
 
-One mode. Apple's files are fetched and unpacked on the machine the first time an action there needs them, never at
-Bazel's fetch time, and never as action inputs. Its conditions (Manager's, accepted):
+Why not the rootless mode (a user namespace; two flags) that was the plan: it doesn't boot macOS whole, in Docker or on
+the machine itself as an ordinary user. About 90 processes against root mode's 386, stuck in an early boot phase (no
+WindowServer, no login), and launchd never answers the XPC lookup of `com.apple.logd`, so every `xcodebuild` (and every
+`xcrun`, which asks it for the SDK) waits for ever. The same root in root mode answers in a second or two.
 
-1. **The store is content-addressed and checked.** An entry is `<store>/<identity>/` (the identity is made of the
-   inputs' sha256s). It is made in `<store>/.tmp-<random>/`: each input fetched to a file there and its sha256
-   checked before anything is unpacked from it; unpacked; `complete` written last (the identity, every input's
-   sha256, the runtime's version); then renamed into place in one `rename(2)`. A first use on a machine takes an
-   exclusive `flock` on `<store>/<identity>.lock` while it makes the entry; others wait on it and then find the entry
-   complete. An entry without `complete`, or whose `complete` names another identity, is never used: it is removed
-   and made again. A `path` toolchain is used only if its `complete` names the identity the actions were keyed with.
-2. **How fetching reaches the network under Bazel's sandbox.** No action fetches. Each Apple tool's action runs
-   `ajrun`, which only talks to the launcher over a Unix socket. The launcher is a Bazel persistent worker
-   (multiplex), so Bazel starts it outside the actions' sandboxes and keeps it for the server's life: it has the
-   machine's network and disk, makes the store entry on first use, and keeps macOS booted. The actions stay
-   sandboxed (linux-sandbox, measured in spike 1); their inputs and outputs are Bazel's, as for any worker.
-   Remote execution works where the executors are arm64 Linux with the runtime: each executor's worker makes its own
-   store entry from the mirrors (or uses a `path` one baked into the executor's image), and since actions are keyed
-   by identity, results are shared through the remote cache as for any action.
-3. **Offline machines: a pre-seed, not a mode.** `applejuice fetch <inputs>` (the runtime's command) fills the store
-   ahead of time, from the same URLs or a local copy, with the same checks; a machine with the entry complete never
-   goes to the network. A CI image or a kept volume can carry a store that way (the `path` form uses one in place).
-4. **No Apple bytes in Bazel's outputs or cache from this repository: only identities.** Apple's files are never
-   action inputs or outputs, and the launcher's store is outside Bazel. The two places Apple's bytes can appear are the
-   user's: their own build's outputs hold what Xcode puts in a product on a Mac too (a Swift runtime library copied
-   into an app, say); and `@rules_applejuice//toolchain:archive`, whose output *is* Apple's files, is tagged
-   `no-remote`, `no-cache` and `no-remote-cache`, so it never enters a shared cache.
-5. **Xcode's license is the user's to accept**: `applejuice.xcode(accept_xcode_license = True)`, never a default;
-   without it the extension fails and says so.
+**The goal, committed (Logan: "ultimately i want to not need that or the flags"):** a stock container. No root, no
+added capabilities, no security options. It is the next milestone after the first end-to-end build (Visor's IPA), and
+nothing may come to depend on root mode in the meantime: root mode is a temporary requirement of the documentation, not
+an assumption of the code. The way there:
 
-## The store and the launcher (from what a stock container allows)
-
-A stock container allows Darling only its NonRoot mode, which mounts nothing: the prefix must already be a whole,
-writable Apple root owned by the user (measured, below). So the toolchain's unpacked form *is* that prefix:
-
-    $APPLEJUICE_STORE (default ~/.cache/applejuice)/<identity>/
-        root/          Apple's root: the IPSW's system volume and cryptexes, Xcode.app in root/Applications, the
-                       baked dyld cache, juicebox's edits (its LaunchDaemons, the mount stub, the setup-done mark);
-                       the user's own files, written once by `applejuice materialize`, then the prefix of every boot
-        complete       written last: the identity, the inputs' sha256s, the runtime's version (nothing is used
-                       without it; a half-made root is removed and made again)
-        lock           one boot at a time on a root
-
-`applejuice` (Swift, in the runtime bundle) does the launcher's work:
-
-- `applejuice materialize <inputs.json>`: the store entry, made once per machine: each input fetched (its URLs, or
-  a mirror from `APPLEJUICE_MIRRORS`, the same rewrite as Bazel's downloader config) and checked against its
-  sha256, then unpacked in place (unxip; the IPSW's DMGs out of its zip, AEA-decrypted, apfs-extract) and edited
-  as juicebox's make-root.sh edits a root. A `toolchain` archive is only unpacked; a `path` is only checked.
-- `applejuice up`: macOS booted on the root (Darling's NonRoot mode, `DARLING_LOWER_PATH` set so the prefix is
-  taken as it is) with `ajd` in it; what boot.sh and `juicebox-ci up` do today, without bash, python3, `ip`,
-  `pgrep` or `taskset`. Mutable state (`private/var/tmp`, `private/tmp`, the build user's home) is reset at each
-  boot, so a boot doesn't see the last one's leftovers.
-- `ajrun <tool> <args>`: the action's executable (17 ms a call): its argv, environment, working directory and
-  descriptors to `ajd`, which runs the tool in macOS; `applejuice up` (and `materialize`) first if nothing answers.
-  It refuses to run when the root's identity isn't the action's.
-
-## Running a tool
-
-Every action's executable is a small wrapper (`ajrun`) that hands its argv, environment, working directory and file
-descriptors to `ajd`, the launcher inside a booted macOS, which forks and execs the tool there (17 ms a call,
-measured 2026-12-16). One booted macOS serves a Bazel output base: started by the first action that needs it,
-keyed by the three repositories' hashes, stopped when Bazel's server goes. Bazel's sandbox paths resolve in macOS
-because Apple's root maps Linux's `/` (`/Volumes/SystemRoot`).
-
-Hermeticity: an action sees only its declared inputs, the three repositories and its own outputs. Every compile is
-given an explicit, declared module cache (Clang's and Swift's), never `~/.cache` or macOS's `/var/folders`.
-
-## Containers: the two flags now, none after the first build (Logan, 2026-12-17)
-
-For now the documented requirement is Darling's rootless mode, which gives Apple's launchd the PID namespace it needs
-(it runs only as process 1): in Docker, `--security-opt seccomp=unconfined --security-opt systempaths=unconfined`,
-`--init`, and a volume for the prefix (it and `<prefix>.workdir` beside it on one filesystem that isn't overlayfs).
-**These flags are temporary.** The next milestone after the first end-to-end build (Visor's IPA) is a stock container
-with no flags: juicebox's emulation presenting launchd as process 1 in Darling's NonRoot mode (launchd's pid and 1
-swapped wherever a pid crosses: getpid, getppid, kill, wait4, proc_info, sysctl, spawn results, darlingserver's audit
-tokens), so that nothing is asked of the container. It is committed, not optional.
+- Darling's NonRoot mode (no namespaces at all: what a stock container allows) already runs Apple's programs one by one
+  (measured: sw_vers, swiftc, actool). What it can't run is Apple's launchd, which runs only as process 1. juicebox's
+  emulation presents launchd as process 1 (its pid and 1 swapped wherever a pid crosses into or out of Apple's code:
+  getpid, getppid, kill, wait4, proc_info, sysctl, spawn results, darlingserver's audit tokens).
+- Or the rootless mode done right: why it stalls early (above) found and fixed, which would leave a user namespace's two
+  flags; and then those too.
 
 ## What a generic container must allow
 

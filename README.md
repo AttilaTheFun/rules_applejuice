@@ -10,21 +10,23 @@ Not released yet: see [docs/design.md](docs/design.md) for the design and what h
 ## Requirements
 
 - An arm64 Linux machine (Apple's programs run natively, not emulated).
-- In a container, macOS's launchd needs a PID namespace of its own, made in a user namespace. In Docker that takes
-  two flags, an init that reaps, and a volume for the toolchain's writable layer:
+- In a container, **for now**: Darling's root mode, as the container's root user, with four flags, an init that reaps,
+  and a volume for the toolchain's writable layer:
 
   ```sh
-  docker run --init --security-opt seccomp=unconfined --security-opt systempaths=unconfined -v <volume>:<volume> ...
+  docker run --init --cap-add SYS_ADMIN --security-opt seccomp=unconfined --security-opt apparmor=unconfined \
+    --security-opt systempaths=unconfined -v <volume>:<volume> ...
   ```
 
-  **These flags are temporary**: running in a stock container with no flags is the next milestone after the first
-  release's end-to-end build (juicebox's emulation presenting launchd as process 1).
-- Apple's files are fetched on demand: the first action on a machine fetches and unpacks them into a store (about two
-  minutes), and later ones use it. A build whose actions all hit a remote cache fetches nothing. For a machine without
-  network access, `applejuice fetch` fills the store ahead of time.
-- `bazel vendor` doesn't capture Apple's files (only their identity is a Bazel repository): for offline use, run
-  `applejuice fetch`. Never commit a vendor folder or the store that holds them, and never publish a toolchain
-  archive made from them: either would redistribute Apple's software. Keep their URLs private (an internal store, or
-  `file://`).
+  **This is temporary.** The goal is a stock container (no root, no added capabilities, no security options), the next
+  milestone after the first release's end-to-end build ([docs/design.md](docs/design.md), "Containers").
+- Apple's files are an ordinary Bazel dependency: fetched only when a target you build needs them (or on `bazel fetch`
+  / `bazel vendor`), through Bazel's downloader, each checked against its sha256. From the xip and IPSW that takes a
+  few minutes and about 45 GB per output base (shared across output bases by `--repo_contents_cache`); the derived
+  toolchain archive is the fast form. A CI container with an empty repository cache fetches them on its first build
+  that needs them, even when every action is then a cache hit.
+- `bazel vendor` captures Apple's files. **Never commit a vendor directory holding them, and never publish a toolchain
+  archive made from them**: either would redistribute Apple's software. Keep their URLs private (an internal store,
+  or `file://`).
 - Xcode's and macOS's license terms are yours to meet, as on a Mac: Apple's software licensed for Apple-branded
   hardware. Xcode's license is accepted by you, in your MODULE.bazel, never by default.
