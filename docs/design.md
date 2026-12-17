@@ -27,6 +27,32 @@ use_repo(applejuice, "applejuice")
 register_toolchains("@applejuice//:all")
 ```
 
+Or, instead of the two, one archive of only the files the toolchain needs (Logan, 2026-12-17):
+
+```starlark
+applejuice.toolchain(
+    url = "https://artifacts.example.internal/applejuice/xcode-27.2-macos-26A434-ios.tar.zst",  # theirs, private
+    sha256 = "…",
+)
+```
+
+The archive is made from the first form: `bazel build @rules_applejuice//toolchain:archive` (with the xip and IPSW
+configured) writes `applejuice-<xcode build>-<macos build>-<platforms>.tar.zst`. It is deterministic (entries
+sorted, owners normalized, Apple's own times kept, zstd at a fixed level and no threads' framing differences), so
+the same xip and IPSW always give the same bytes and sha256: a team can pin it and fetch a few GB instead of ~30 GB,
+with no unpacking. What goes in:
+
+- from Xcode, only the platforms asked for (`platforms = ["ios"]` keeps iPhoneOS, iPhoneSimulator and MacOSX, the
+  host's) and the default toolchain;
+- from macOS, the dyld cache (baked for applehost) and the files outside it that the toolchain's tools touch: found by
+  tracing (applehost reports every path an Apple process opens, stats or maps) while the archive's own check runs,
+  plus a reviewed allowlist (launchd's jobs the tools reach over XPC, their plists and data);
+- the check that it is enough: the archive's target builds its test projects (a Swift and an Objective-C package,
+  asset catalogs, storyboards, a Metal library, an iOS app) both from the full inputs and from the archive, and fails
+  unless every output is identical. Visor's IPA is the release proof of the same.
+
+The archive holds Apple's files: the user keeps it where only they can reach it, as the xip and IPSW themselves.
+
 Bazel downloads each file and checks its sha256 (`repository_ctx.download`, which takes `file://` as well as
 `https://` and the repository cache, so a second workspace on the machine fetches nothing). Nothing is downloaded
 from Apple unless the user's URL says so.
