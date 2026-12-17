@@ -27,6 +27,7 @@ built needs it, or on `bazel fetch` / `bazel vendor`, through Bazel's downloader
 load("//applejuice/private:apple_files.bzl", "RULE_VERSION", "applejuice_apple_files", "applejuice_runtime")
 load("//applejuice/private:identity.bzl", "toolchain_identity")
 load("//applejuice/private:toolchain_repo.bzl", "applejuice_toolchain_repo")
+load("//applejuice/private:xcode_repo.bzl", "applejuice_xcode")
 
 _file = {
     "urls": attr.string_list(doc = "https:// or file:// URLs of the file, tried in order"),
@@ -103,6 +104,12 @@ def _impl(mctx):
         identity = identity,
         runtime = "@applejuice_runtime//:BUILD.bazel",
         aea_key_sha256 = {k.dmg: k.sha256 for k in tags.aea_key},
+    )
+    applejuice_xcode(
+        name = "applejuice_xcode",
+        apple_files = "@applejuice_apple_files//:applejuice-complete.json",
+        runtime = "@applejuice_runtime//:BUILD.bazel",
+        key = identity.split("+")[0].split(":")[-1][:16],
     )
     applejuice_toolchain_repo(
         name = "applejuice",

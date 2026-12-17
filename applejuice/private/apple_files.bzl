@@ -127,7 +127,9 @@ applejuice_apple_files = repository_rule(
 
 def _runtime_impl(rctx):
     if rctx.attr.path:
-        for name in ["applejuice", "unxip", "ipsw", "ajrun", "dscbake"]:
+        # (its programs, and what `applejuice up` reads: ajd's source, compiled in macOS at boot, and the jobs it
+        # disables)
+        for name in ["applejuice", "unxip", "ipsw", "ajrun", "dscbake", "ajd.c", "ajd_request.h", "disabled-jobs.json"]:
             rctx.symlink(rctx.attr.path + "/" + name, "bin/" + name)
     else:
         rctx.download_and_extract(url = rctx.attr.urls, sha256 = rctx.attr.sha256)
