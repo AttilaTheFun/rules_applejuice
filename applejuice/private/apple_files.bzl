@@ -127,7 +127,7 @@ applejuice_apple_files = repository_rule(
 
 def _runtime_impl(rctx):
     if rctx.attr.path:
-        for name in ["applejuice", "unxip", "ipsw", "ajrun"]:
+        for name in ["applejuice", "unxip", "ipsw", "ajrun", "dscbake"]:
             rctx.symlink(rctx.attr.path + "/" + name, "bin/" + name)
     else:
         rctx.download_and_extract(url = rctx.attr.urls, sha256 = rctx.attr.sha256)
