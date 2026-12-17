@@ -6,3 +6,12 @@ genrule(
     outs = ["identity.out"],
     cmd = "echo %s > $@ && cat $(location @applejuice//:inputs.json) >> $@" % IDENTITY,
 )
+
+# Apple's files, fetched when this is built (or on `bazel fetch`): their marker, written last
+genrule(
+    name = "apple_files",
+    srcs = ["@applejuice_apple_files//:applejuice-complete.json"],
+    outs = ["apple_files.json"],
+    cmd = "cp $< $@",
+    tags = ["no-remote"],
+)

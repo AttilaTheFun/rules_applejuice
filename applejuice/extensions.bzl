@@ -1,8 +1,8 @@
 """The `applejuice` module extension: what the user's MODULE.bazel says about Apple's files, as one repository.
 
-Apple's files are never fetched here. The extension writes the toolchain's identity (the URLs and sha256s the user
-gave) and the toolchain definitions; the launcher fetches and unpacks Apple's files on the machine the first time an
-action runs there (docs/design.md, "Fast in throwaway containers").
+Apple's files are an ordinary Bazel repository (`@applejuice_apple_files`), fetched as any is: only when a target being
+built needs it, or on `bazel fetch` / `bazel vendor`, through Bazel's downloader, each file checked against its sha256
+(applejuice/private/apple_files.bzl). `@applejuice` holds the toolchain's identity and definitions.
 
     applejuice = use_extension("@rules_applejuice//applejuice:extensions.bzl", "applejuice")
 
@@ -24,6 +24,7 @@ action runs there (docs/design.md, "Fast in throwaway containers").
     register_toolchains("@applejuice//:all")
 """
 
+load("//applejuice/private:apple_files.bzl", "RULE_VERSION", "applejuice_apple_files", "applejuice_runtime")
 load("//applejuice/private:identity.bzl", "toolchain_identity")
 load("//applejuice/private:toolchain_repo.bzl", "applejuice_toolchain_repo")
 
@@ -41,6 +42,20 @@ _xcode = tag_class(
     doc = "The user's Xcode .xip.",
 )
 _macos = tag_class(attrs = _file, doc = "The user's macOS restore image (.ipsw) for the host's userland.")
+_runtime = tag_class(
+    attrs = {
+        "path": attr.string(doc = "a directory holding juicebox's runtime programs (development)"),
+        "urls": attr.string_list(doc = "juicebox's release of the runtime"),
+        "sha256": attr.string(),
+    },
+    doc = "juicebox's runtime (its code only): the programs that unpack Apple's files and run Xcode's tools.",
+)
+
+_aea_key = tag_class(
+    attrs = {"dmg": attr.string(mandatory = True), "sha256": attr.string(mandatory = True)},
+    doc = "Optional, for a fully offline IPSW form: an encrypted DMG's key, pinned by its sha256.",
+)
+
 _toolchain = tag_class(
     attrs = dict(_file, path = attr.string(doc = "an unpacked toolchain already on the machine, used in place if its recorded sha256 matches")),
     doc = "One archive of only the files the toolchain needs, made from an xip and an IPSW, instead of them.",
@@ -77,14 +92,26 @@ def _impl(mctx):
                 inputs[name]["path"] = tag.path
             if not tag.urls and not (name == "toolchain" and tag.path):
                 fail("applejuice.%s: urls (or, for a toolchain, path) needed" % name)
+    identity = toolchain_identity(inputs) + "+rule:" + RULE_VERSION
+    runtime = _one(tags.runtime, "runtime")
+    if not runtime or not (runtime.path or runtime.urls):
+        fail("applejuice: applejuice.runtime(path = ...) or (urls = ..., sha256 = ...): juicebox's runtime")
+    applejuice_runtime(name = "applejuice_runtime", path = runtime.path, urls = runtime.urls, sha256 = runtime.sha256)
+    applejuice_apple_files(
+        name = "applejuice_apple_files",
+        inputs = json.encode(inputs),
+        identity = identity,
+        runtime = "@applejuice_runtime//:BUILD.bazel",
+        aea_key_sha256 = {k.dmg: k.sha256 for k in tags.aea_key},
+    )
     applejuice_toolchain_repo(
         name = "applejuice",
         inputs = json.encode(inputs),
-        identity = toolchain_identity(inputs),
+        identity = identity,
     )
     return mctx.extension_metadata(reproducible = True)
 
 applejuice = module_extension(
     implementation = _impl,
-    tag_classes = {"xcode": _xcode, "macos": _macos, "toolchain": _toolchain},
+    tag_classes = {"xcode": _xcode, "macos": _macos, "toolchain": _toolchain, "runtime": _runtime, "aea_key": _aea_key},
 )
