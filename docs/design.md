@@ -212,3 +212,19 @@ Apple-branded hardware).
   installs its own seccomp filter over a container's (AttilaTheFun/juicebox#129). Then macOS 27.0.1's `sh`, Xcode
   27.2's `swiftc` (a small program in 3 s) and `actool` (an `Assets.car`) run. (`process_vm_readv`/`writev` are
   missing on these leases' kernel, Docker or not: darlingserver's `/proc/<pid>/mem` fallback does their work.)
+- **Booting macOS's own launchd in a container** (2026-12-17, the same lease: a root from the served IPSW with the
+  served Xcode and a build user, made in 151 s, 46 GB). Apple's launchd refuses to run unless it is process 1
+  ("launchd cannot be run directly"); Darling's own launchd had a flag for the NonRoot mode, Apple's has none. So:
+  - Stock Docker (no flags): NonRoot mode boots up to launchd and stops there. Making it work means the emulation
+    presenting the first process as pid 1 (launchd's pid and 1 swapped wherever a pid crosses: getpid, getppid,
+    kill, wait4, proc_info, sysctl, spawn results, darlingserver's audit tokens). Not done.
+  - Two flags, `--security-opt seccomp=unconfined --security-opt systempaths=unconfined` (user namespaces; a procfs
+    of its own under Docker's masked paths), an ordinary user, no setuid: Darling's rootless mode, Apple's launchd as
+    process 1 of its own PID namespace, the root as the overlay's read-only lower layer. macOS 27.0.1 up in 3 s, 85
+    processes (loginwindow, configd, opendirectoryd). The prefix and its work directory (`<prefix>.workdir`, beside
+    it) must be on one filesystem that isn't Docker's overlay: a volume (a mount of the prefix's parent).
+  - Still to do for a build: Xcode's license accepted in the root (the user's own act: a setting in MODULE.bazel,
+    then what `xcodebuild -license accept` writes); iokitd loads the host's libX11 (the runtime bundle carries it,
+    or iokitd stops needing it without a display); `applejuice up` and the runtime static (done: built with
+    `--static-swift-stdlib`, and property lists written as XML by hand, as PropertyListSerialization fails linked
+    so on Linux).
