@@ -7,10 +7,15 @@ action runs there (docs/design.md, "Fast in throwaway containers").
     applejuice = use_extension("@rules_applejuice//applejuice:extensions.bzl", "applejuice")
 
     # either Apple's two files ...
-    applejuice.xcode(urls = ["https://…/Xcode_27.2.xip"], sha256 = "…")
+    applejuice.xcode(
+        urls = ["https://…/Xcode_27.2.xip"],
+        sha256 = "…",
+        accept_xcode_license = True,  # you, accepting Xcode's license (its LicenseInfo), as `xcodebuild -license accept` does
+    )
     applejuice.macos(urls = ["https://…/UniversalMac_27.0.1_26A434_Restore.ipsw"], sha256 = "…")
     # ... or one archive made from them (`bazel build @rules_applejuice//toolchain:archive`)
     applejuice.toolchain(urls = ["https://…/applejuice-27B52-26A434-ios.tar.zst"], sha256 = "…")
+    # (an archive holds the license as whoever made it accepted it: making one takes accept_xcode_license = True)
     # optional: a directory that already holds the unpacked toolchain (a CI image, a kept volume)
     applejuice.toolchain(path = "/opt/applejuice", sha256 = "…")
 
@@ -26,7 +31,14 @@ _file = {
     "sha256": attr.string(mandatory = True, doc = "the file's sha256: its identity, checked whenever it is fetched"),
 }
 
-_xcode = tag_class(attrs = _file, doc = "The user's Xcode .xip.")
+_xcode = tag_class(
+    attrs = dict(_file, accept_xcode_license = attr.bool(
+        doc = "True: you accept Xcode's license (the one this Xcode carries, Contents/Resources/LicenseInfo.plist), " +
+              "as `sudo xcodebuild -license accept` does on a Mac. Xcode's tools refuse to run without it. Never a " +
+              "default: accepting Apple's license is yours to do.",
+    )),
+    doc = "The user's Xcode .xip.",
+)
 _macos = tag_class(attrs = _file, doc = "The user's macOS restore image (.ipsw) for the host's userland.")
 _toolchain = tag_class(
     attrs = dict(_file, path = attr.string(doc = "an unpacked toolchain already on the machine, used in place if its recorded sha256 matches")),
@@ -48,12 +60,18 @@ def _impl(mctx):
         fail("applejuice: give either applejuice.toolchain(...) or applejuice.xcode(...) with applejuice.macos(...), not both")
     if not toolchain and not (xcode and macos):
         fail("applejuice: applejuice.xcode(...) and applejuice.macos(...) both, or applejuice.toolchain(...)")
+    if xcode and not xcode.accept_xcode_license:
+        fail("applejuice.xcode: Xcode's tools need Xcode's license accepted, and that is yours to do. If you accept " +
+             "it (the license this Xcode carries, as `sudo xcodebuild -license accept` accepts it on a Mac), add " +
+             "accept_xcode_license = True to applejuice.xcode(...).")
     inputs = {}
     for name, tag in [("xcode", xcode), ("macos", macos), ("toolchain", toolchain)]:
         if tag:
             if len(tag.sha256) != 64:
                 fail("applejuice.%s: sha256 must be 64 hex digits" % name)
             inputs[name] = {"urls": tag.urls, "sha256": tag.sha256.lower()}
+            if name == "xcode":
+                inputs[name]["accept_xcode_license"] = True
             if name == "toolchain" and tag.path:
                 inputs[name]["path"] = tag.path
             if not tag.urls and not (name == "toolchain" and tag.path):

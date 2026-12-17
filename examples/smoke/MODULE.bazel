@@ -9,6 +9,7 @@ applejuice = use_extension("@rules_applejuice//applejuice:extensions.bzl", "appl
 applejuice.xcode(
     urls = ["https://example.invalid/Xcode_27.2.xip"],
     sha256 = "c28b05526225394fa4017d7f9919c1c898822713edca68872cb4701599f01978",
+    accept_xcode_license = True,
 )
 applejuice.macos(
     urls = ["https://updates.cdn-apple.com/2026FallFCS/59241290-5d51-4ca8-9df4-31624b9a4eac/UniversalMac_27.0.1_26A434_Restore.ipsw"],
