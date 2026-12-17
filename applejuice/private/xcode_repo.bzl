@@ -143,6 +143,8 @@ build --xcode_version_config=@applejuice//:host_xcodes
 build --action_env=APPLEJUICE_SOCKET=$state/run/aj.sock
 build --action_env=DEVELOPER_DIR={forwarders}
 build --action_env=SDKROOT=__APPLEJUICE_SDKROOT__
+# (rules_swift's worker: its __BAZEL_SWIFT_TOOLCHAIN_PATH__, which on a Mac it asks /usr/bin/xcrun for)
+build --action_env=TOOLCHAIN_PATH=/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain
 build --action_env=PATH={path_tools}:/usr/bin:/bin:/usr/sbin:/sbin
 RC
 echo "applejuice: macOS is up; $rc written"
