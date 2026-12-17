@@ -63,7 +63,7 @@ public final class Volume {
             guard let a = omap[oid] else { throw ApfsError.format("object \(oid) is in no object map") }
             return a
         }
-        try walkTree(device, root: try address(rootTreeOid), child: address) { node, key, value in
+        try walkTree(device, root: try address(rootTreeOid), hashedBase: rootTreeOid, child: address) { node, key, value in
             try self.record(node.bytes, key, value)
         }
         if sealed {

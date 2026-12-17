@@ -51,9 +51,10 @@ struct Node {
 }
 
 /// Every leaf entry of the tree rooted at `root`, in order: `child` turns an index entry's child id into a block
-/// address (itself in a physical tree; looked up in the object map in a virtual one).
+/// address (itself in a physical tree; looked up in the object map in a virtual one). In a hashed node (a sealed
+/// volume's file-system tree) the child id is relative to `hashedBase`, the tree's own (virtual) id.
 func walkTree(
-    _ device: BlockDevice, root: UInt64, child: (UInt64) throws -> UInt64,
+    _ device: BlockDevice, root: UInt64, hashedBase: UInt64 = 0, child: (UInt64) throws -> UInt64,
     visit: (Node, Range<Int>, Range<Int>) throws -> Void
 ) throws {
     let top = try Node(device.block(root))
@@ -64,7 +65,8 @@ func walkTree(
             if node.isLeaf {
                 try visit(node, key, value)
             } else {
-                let id = node.bytes.u64(value.lowerBound)
+                let stored = node.bytes.u64(value.lowerBound)
+                let id = node.flags & Node.hashed != 0 ? hashedBase + stored : stored
                 try descend(try Node(device.block(try child(id)), fixedKey: fixedKey, fixedValue: fixedValue))
             }
         }
