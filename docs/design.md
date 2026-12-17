@@ -167,15 +167,33 @@ because Apple's root maps Linux's `/` (`/Volumes/SystemRoot`).
 Hermeticity: an action sees only its declared inputs, the three repositories and its own outputs. Every compile is
 given an explicit, declared module cache (Clang's and Swift's), never `~/.cache` or macOS's `/var/folders`.
 
-## Containers: the two flags now, none after the first build (Logan, 2026-12-17)
+## Containers: Darling's root mode for now, a stock container next (Logan, 2026-12-17)
 
-For now the documented requirement is Darling's rootless mode, which gives Apple's launchd the PID namespace it needs
-(it runs only as process 1): in Docker, `--security-opt seccomp=unconfined --security-opt systempaths=unconfined`,
-`--init`, and a volume for the prefix (it and `<prefix>.workdir` beside it on one filesystem that isn't overlayfs).
-**These flags are temporary.** The next milestone after the first end-to-end build (Visor's IPA) is a stock container
-with no flags: juicebox's emulation presenting launchd as process 1 in Darling's NonRoot mode (launchd's pid and 1
-swapped wherever a pid crosses: getpid, getppid, kill, wait4, proc_info, sysctl, spawn results, darlingserver's audit
-tokens), so that nothing is asked of the container. It is committed, not optional.
+**For now (temporary):** Darling's root mode, the mode juicebox's CI uses: the container's root user, Darling's setuid
+launcher, and in Docker four flags, plus an init that reaps and a volume for the prefix:
+
+    docker run --init --cap-add SYS_ADMIN --security-opt seccomp=unconfined --security-opt apparmor=unconfined \
+      --security-opt systempaths=unconfined -v <volume>:<volume> ...
+
+Measured on a Nimbus lease: macOS booted whole (WindowServer, loginwindow; 173 processes), the launcher listening after
+3 s, `xcrun --show-sdk-path` in 1 s, a first swiftc compile in 11 s.
+
+Why not the rootless mode (a user namespace; two flags) that was the plan: it doesn't boot macOS whole, in Docker or on
+the machine itself as an ordinary user. About 90 processes against root mode's 386, stuck in an early boot phase (no
+WindowServer, no login), and launchd never answers the XPC lookup of `com.apple.logd`, so every `xcodebuild` (and every
+`xcrun`, which asks it for the SDK) waits for ever. The same root in root mode answers in a second or two.
+
+**The goal, committed (Logan: "ultimately i want to not need that or the flags"):** a stock container. No root, no
+added capabilities, no security options. It is the next milestone after the first end-to-end build (Visor's IPA), and
+nothing may come to depend on root mode in the meantime: root mode is a temporary requirement of the documentation, not
+an assumption of the code. The way there:
+
+- Darling's NonRoot mode (no namespaces at all: what a stock container allows) already runs Apple's programs one by one
+  (measured: sw_vers, swiftc, actool). What it can't run is Apple's launchd, which runs only as process 1. juicebox's
+  emulation presents launchd as process 1 (its pid and 1 swapped wherever a pid crosses into or out of Apple's code:
+  getpid, getppid, kill, wait4, proc_info, sysctl, spawn results, darlingserver's audit tokens).
+- Or the rootless mode done right: why it stalls early (above) found and fixed, which would leave a user namespace's two
+  flags; and then those too.
 
 ## What a generic container must allow
 
