@@ -90,6 +90,38 @@ CI containers start empty, so whatever Bazel fetches it fetches every time. Four
 Layer 1 makes hermeticity rest on the identity in the key, as on a Mac. The launcher refuses to run an action whose
 toolchain on disk doesn't match the identity it was keyed with.
 
+## Lazy and eager (Manager's conditions, 2026-12-17; the choice is Logan's)
+
+Lazy (the default proposed above) and eager both exist; the extension takes `applejuice.fetch(mode = "lazy" | "eager")`.
+
+1. **The store is content-addressed and checked.** An entry is `<store>/<identity>/` (the identity is made of the
+   inputs' sha256s). It is made in `<store>/.tmp-<random>/`: each input fetched to a file there and its sha256
+   checked before anything is unpacked from it; unpacked; `complete` written last (the identity, every input's
+   sha256, the runtime's version); then renamed into place in one `rename(2)`. A first use on a machine takes an
+   exclusive `flock` on `<store>/<identity>.lock` while it makes the entry; others wait on it and then find the entry
+   complete. An entry without `complete`, or whose `complete` names another identity, is never used: it is removed
+   and made again. A `path` toolchain is used only if its `complete` names the identity the actions were keyed with.
+2. **How fetching reaches the network under Bazel's sandbox.** No action fetches. Each Apple tool's action runs
+   `ajrun`, which only talks to the launcher over a Unix socket. The launcher is a Bazel persistent worker
+   (multiplex), so Bazel starts it outside the actions' sandboxes and keeps it for the server's life: it has the
+   machine's network and disk, makes the store entry on first use, and keeps macOS booted. The actions stay
+   sandboxed (linux-sandbox, measured in spike 1); their inputs and outputs are Bazel's, as for any worker.
+   Remote execution works where the executors are arm64 Linux with the runtime: each executor's worker makes its own
+   store entry from the mirrors (or uses a `path` one baked into the executor's image), and since actions are keyed
+   by identity, results are shared through the remote cache as for any action.
+3. **Eager mode, fully hermetic and offline once fetched.** `applejuice.fetch(mode = "eager")`: the extension's
+   repositories download the inputs with `repository_ctx.download` (the downloader config, the repository cache,
+   `--distdir`), check their sha256s, and unpack them into the repository: the store entry is that repository's
+   directory, and the launcher uses it as a `path` toolchain. After one fetch nothing goes to the network
+   (`--nofetch` builds work). Its costs are the ones lazy avoids: every output base, every CI container, fetches and
+   unpacks ~40 GB (or the toolchain archive's few) before its first action, cached or not.
+4. **No Apple bytes in Bazel's outputs or cache from this repository: only identities.** Neither mode makes Apple's
+   files action inputs or outputs: the toolchain's repositories hold identities (lazy) or are external repositories
+   (eager), which no remote cache stores. The launcher's store is outside Bazel. The two places Apple's bytes can
+   appear are the user's: their own build's outputs hold what Xcode puts in a product on a Mac too (a Swift
+   runtime library copied into an app, say); and `@rules_applejuice//toolchain:archive`, whose output *is* Apple's
+   files, is tagged `no-remote`, `no-cache` and `no-remote-cache`, so it never enters a shared cache.
+
 ## The store and the launcher (from what a stock container allows)
 
 A stock container allows Darling only its NonRoot mode, which mounts nothing: the prefix must already be a whole,
