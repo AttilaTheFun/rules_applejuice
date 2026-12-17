@@ -1,4 +1,5 @@
 import CLzfse
+import CZbitmap
 import CZlib
 import Testing
 @testable import ApfsKit
@@ -69,4 +70,21 @@ private let text = Array(String(repeating: "macOS's own files, decompressed on L
 
 @Test func refusesAnUnknownType() throws {
     #expect(throws: ApfsError.self) { try run(header(type: 99, size: 1)) }
+}
+
+@Test func lzbitmapInTheResourceFork() throws {
+    let chunks = stride(from: 0, to: text.count, by: 0x10000).map { Array(text[$0..<min($0 + 0x10000, text.count)]) }
+    let bodies = try chunks.enumerated().map { i, chunk -> [UInt8] in
+        if i == 1 { return [0xFF] + chunk }  // (stored)
+        var out = [UInt8](repeating: 0, count: chunk.count * 2 + 1024)
+        var n = 0
+        #expect(zbm_compress(&out, out.count, chunk, chunk.count, &n) == 0)
+        return Array(out[..<n])
+    }
+    var offset = 4 * (bodies.count + 1)
+    var fork: [UInt8] = []
+    for b in bodies { fork += le32(offset); offset += b.count }
+    fork += le32(offset)
+    for b in bodies { fork += b }
+    #expect(try run(header(type: 14, size: text.count), fork: fork) == text)
 }

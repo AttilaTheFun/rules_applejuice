@@ -1,4 +1,5 @@
 import CLzfse
+import CZbitmap
 import CZlib
 
 /// A compressed file's bytes (its com.apple.decmpfs header, and for the resource-fork kinds its resource fork),
@@ -58,6 +59,16 @@ func decompress(
         guard n == want else { throw ApfsError.format("an LZVN chunk decoded to \(n) bytes, not \(want)") }
     }
 
+    func lzbitmap(_ data: ArraySlice<UInt8>, _ want: Int) throws {
+        var n = 0
+        let status = data.withUnsafeBytes { input in
+            out.withUnsafeMutableBytes { output in
+                zbm_decompress(output.baseAddress, want, input.baseAddress, data.count, &n)
+            }
+        }
+        guard status == 0, n == want else { throw ApfsError.format("an LZBITMAP chunk (status \(status), \(n) of \(want) bytes)") }
+    }
+
     switch type {
     case 1, 9:  // uncompressed, in the xattr (after a byte)
         try inline.dropFirst().prefix(size).withUnsafeBytes { try write($0) }
@@ -67,6 +78,8 @@ func decompress(
         try piece(inline[...], want: size, raw: { $0 == 0x06 }, decode: lzvn)
     case 11:  // LZFSE, in the xattr
         try piece(inline[...], want: size, raw: { $0 == 0x06 }, decode: lzfse)
+    case 13:  // LZBITMAP, in the xattr (0x06 or 0xFF first: stored)
+        try piece(inline[...], want: size, raw: { $0 == 0x06 || $0 == 0xFF }, decode: lzbitmap)
     case 4:  // zlib in the resource fork: a resource header, then a block table at its data offset + 4
         let fork = try resourceFork()
         let dataOffset = Int(fork.u32BE(0))
@@ -80,7 +93,7 @@ func decompress(
             done += want
         }
         guard done == size else { throw ApfsError.format("a zlib resource fork short of its size") }
-    case 8, 10, 12:  // LZVN, stored, LZFSE in the resource fork: a table of chunk offsets, 64 KiB a chunk
+    case 8, 10, 12, 14:  // LZVN, stored, LZFSE, LZBITMAP in the resource fork: a table of chunk offsets, 64 KiB a chunk
         let fork = try resourceFork()
         if type == 10 {
             try fork.prefix(size).withUnsafeBytes { try write($0) }
@@ -93,7 +106,8 @@ func decompress(
         for i in 0..<offsets.count - 1 where done < size {
             guard offsets[i] < offsets[i + 1], offsets[i + 1] <= fork.count else { throw ApfsError.format("a resource fork chunk") }
             let want = min(0x10000, size - done)
-            try piece(fork[offsets[i]..<offsets[i + 1]], want: want, raw: { $0 == 0x06 }, decode: type == 8 ? lzvn : lzfse)
+            let decode = type == 8 ? lzvn : type == 12 ? lzfse : lzbitmap
+            try piece(fork[offsets[i]..<offsets[i + 1]], want: want, raw: { $0 == 0x06 || (type == 14 && $0 == 0xFF) }, decode: decode)
             done += want
         }
         guard done == size else { throw ApfsError.format("a resource fork short of its size") }

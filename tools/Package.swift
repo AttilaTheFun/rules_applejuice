@@ -18,11 +18,13 @@ let package = Package(
         .systemLibrary(name: "CZlib", providers: [.apt(["zlib1g-dev"]), .brew(["zlib"])]),
         // Apple's LZFSE and LZVN reference decoder (BSD-3-Clause, vendored: Sources/CLzfse/README.md)
         .target(name: "CLzfse"),
+        // eafer's LZBITMAP decoder (MIT, vendored: Sources/CZbitmap/README.md)
+        .target(name: "CZbitmap"),
         .target(name: "XipKit", dependencies: ["CLzma", "CZlib"]),
         .executableTarget(name: "unxip", dependencies: ["XipKit"]),
         .testTarget(name: "XipKitTests", dependencies: ["XipKit", "CLzma", "CZlib"]),
-        .target(name: "ApfsKit", dependencies: ["CLzfse", "CZlib"]),
+        .target(name: "ApfsKit", dependencies: ["CLzfse", "CZbitmap", "CZlib"]),
         .executableTarget(name: "apfs-extract", dependencies: ["ApfsKit"]),
-        .testTarget(name: "ApfsKitTests", dependencies: ["ApfsKit", "CLzfse", "CZlib"]),
+        .testTarget(name: "ApfsKitTests", dependencies: ["ApfsKit", "CLzfse", "CZbitmap", "CZlib"]),
     ]
 )
