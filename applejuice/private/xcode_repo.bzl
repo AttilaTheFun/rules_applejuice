@@ -38,6 +38,8 @@ ROOT_TOOLS = [
     "usr/bin/actool",
     "usr/bin/ibtool",
     "usr/bin/derq",
+    "usr/bin/bitcode_strip",
+    "usr/bin/security",
     "usr/libexec/PlistBuddy",
 ]
 
@@ -53,6 +55,10 @@ PATH_TOOLS = {
     "sw_vers": "../applejuice-root/usr/bin/sw_vers",
     "xcodebuild": "../applejuice-root/usr/bin/xcodebuild",
     "PlistBuddy": "../applejuice-root/usr/libexec/PlistBuddy",
+    "otool": "../applejuice-root/usr/bin/otool",
+    "lipo": "../applejuice-root/usr/bin/lipo",
+    "bitcode_strip": "../applejuice-root/usr/bin/bitcode_strip",
+    "security": "../applejuice-root/usr/bin/security",
     # (rules_swift's worker, built for Linux, runs `swiftc` by name where on a Mac it runs `/usr/bin/xcrun swiftc`)
     "swiftc": "../Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc",
 }
