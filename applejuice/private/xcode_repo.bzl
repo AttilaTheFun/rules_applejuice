@@ -117,6 +117,8 @@ build --xcode_version_config=@applejuice//:host_xcodes
 build --action_env=APPLEJUICE_SOCKET=$state/run/aj.sock
 build --action_env=DEVELOPER_DIR={forwarders}
 build --action_env=SDKROOT=__APPLEJUICE_SDKROOT__
+# (an action's /tmp the machine's own, which macOS sees too: a sandbox's private /tmp is out of its reach)
+build --noincompatible_sandbox_hermetic_tmp
 build --action_env=PATH={forwarders}/Toolchains/XcodeDefault.xctoolchain/usr/bin:{forwarders}/usr/bin:{root_tools}/usr/bin:{root_tools}/usr/libexec:/usr/bin:/bin:/usr/sbin:/sbin
 RC
 echo "applejuice: macOS is up; $rc written"
