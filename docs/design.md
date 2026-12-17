@@ -65,3 +65,19 @@ To be measured and written here before 0.1: the kernel features and container pr
 Apple's files, ever: no xip, IPSW, SDK, framework or dyld cache in the repository, its releases, its CI's
 artifacts or any registry. The README states Apple's license terms as the user's to meet (macOS and Xcode on
 Apple-branded hardware).
+
+## Measured (2026-12-17, Nimbus container leases on local/ci:6, 8 CPUs)
+
+- **IPSW, no FUSE** (`apfs-extract`): macOS 27.0.1 (26A434)'s system volume (unsealed in the IPSW: 484,021 inodes,
+  22 GB, LZVN-compressed files) in 32 s; its system cryptex (sealed, LZBITMAP, the dyld caches; 7.5 GB) in 19 s and
+  its app cryptex in under 1 s. Against juicebox's CI root (made through apfs-fuse): every regular file's bytes the
+  same (311,248 paths; the three that differ are the ones make-root.sh changes), the cryptexes' too (9,342 paths),
+  and the 82 dyld cache files the same as `ipsw extract --dyld`'s; owners, modes, sizes, link targets and times (to
+  the nanosecond) the same for all 514,410 entries. juicebox's make-root.sh with apfs-extract in place of apfs-fuse
+  and `ipsw extract --dyld` (which mounts through FUSE too) makes a root in 94 s from the IPSW, which boots (launchd,
+  405 jobs; WindowServer, loginwindow; codesign and plutil work).
+- **xip** (`unxip`): Xcode 27.2 (27B52; 2,045,843,072 bytes) in 60 s: 99,964 files (9.5 GB), 29,961 directories,
+  11,204 symbolic links, 26,063 hard links (each later link's "NULLcanary" placeholder checked). Against the App
+  Store's Xcode 27.2 (the CI image's, which has `_MASReceipt`): 1,995 binaries differ only in their signatures (the
+  App Store's are re-signed with a timestamp; the same CDHashes, every one sampled), and some SDK headers' modes
+  (444 in the xip, 644 there). The code is the same.
