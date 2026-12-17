@@ -22,5 +22,9 @@ Not released yet: see [docs/design.md](docs/design.md) for the design and what h
 - Apple's files are fetched on demand: the first action on a machine fetches and unpacks them into a store (about two
   minutes), and later ones use it. A build whose actions all hit a remote cache fetches nothing. For a machine without
   network access, `applejuice fetch` fills the store ahead of time.
+- `bazel vendor` doesn't capture Apple's files (only their identity is a Bazel repository): for offline use, run
+  `applejuice fetch`. Never commit a vendor folder or the store that holds them, and never publish a toolchain
+  archive made from them: either would redistribute Apple's software. Keep their URLs private (an internal store, or
+  `file://`).
 - Xcode's and macOS's license terms are yours to meet, as on a Mac: Apple's software licensed for Apple-branded
   hardware. Xcode's license is accepted by you, in your MODULE.bazel, never by default.

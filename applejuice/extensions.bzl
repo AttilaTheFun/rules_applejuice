@@ -8,14 +8,15 @@ action runs there (docs/design.md, "Fast in throwaway containers").
 
     # either Apple's two files ...
     applejuice.xcode(
-        urls = ["https://…/Xcode_27.2.xip"],
+        urls = ["file:///srv/apple/Xcode_27.2.xip"],  # your own copy: a private store or a file, never a public URL
         sha256 = "…",
         accept_xcode_license = True,  # you, accepting Xcode's license (its LicenseInfo), as `xcodebuild -license accept` does
     )
-    applejuice.macos(urls = ["https://…/UniversalMac_27.0.1_26A434_Restore.ipsw"], sha256 = "…")
+    applejuice.macos(urls = ["https://updates.cdn-apple.com/…/UniversalMac_27.0.1_26A434_Restore.ipsw"], sha256 = "…")  # Apple's own
     # ... or one archive made from them (`bazel build @rules_applejuice//toolchain:archive`)
-    applejuice.toolchain(urls = ["https://…/applejuice-27B52-26A434-ios.tar.zst"], sha256 = "…")
-    # (an archive holds the license as whoever made it accepted it: making one takes accept_xcode_license = True)
+    applejuice.toolchain(urls = ["https://artifacts.example.internal/applejuice-27B52-26A434-ios.tar.zst"], sha256 = "…")  # private
+    # (an archive holds the license as whoever made it accepted it: making one takes accept_xcode_license = True.
+    # It holds Apple's files: keep it private, never publish it, as the xip and IPSW themselves)
     # optional: a directory that already holds the unpacked toolchain (a CI image, a kept volume)
     applejuice.toolchain(path = "/opt/applejuice", sha256 = "…")
 

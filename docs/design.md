@@ -52,22 +52,30 @@ with no unpacking. What goes in:
   unless every output is identical. Visor's IPA is the release proof of the same.
 
 The archive holds Apple's files: the user keeps it where only they can reach it, as the xip and IPSW themselves.
+**Publishing one (a public URL, a public release, a public registry) would redistribute Apple's software, which
+isn't allowed.** Its URL in MODULE.bazel is a private one (an internal artifact store, `file://`).
 
-Bazel downloads each file and checks its sha256 (`repository_ctx.download`, which takes `file://` as well as
-`https://` and the repository cache, so a second workspace on the machine fetches nothing). Nothing is downloaded
-from Apple unless the user's URL says so.
+Bazel fetches none of these files. The extension's repository holds only their identity (the sha256s) and URLs; the
+launcher fetches each file the first time an action on the machine needs it (`https://` or `file://`, the user's
+URLs or a mirror), checks its sha256 before unpacking anything, and keeps the result in its store (below, "Fetching:
+on demand only"). Nothing is downloaded from Apple unless the user's URL says so.
+
+**Vendoring and offline use.** `bazel vendor` doesn't capture Apple's files: only their identity is a Bazel
+repository. For a machine without network access, `applejuice fetch` fills the launcher's store ahead of time. A
+vendor folder holding them, or the store, must never be committed to a repository: that would redistribute Apple's
+software.
 
 ## Repositories the extension makes
 
+Small ones only: none holds an Apple file.
+
 | repository | from | holds |
 |---|---|---|
-| `applejuice_runtime` | this release's assets (sha256-pinned) | Darling, applehost, mldr, mtlvk host, the launcher (`ajd`, `ajrun`), `unxip`, the APFS extractor, `dscbake`, their own glibc |
-| `applejuice_macos` | the user's IPSW | the system volume, the cryptexes, the dyld shared cache baked for applehost (`dscbake`), Data's template; the IPSW deleted once out |
-| `applejuice_xcode` | the user's xip | `Xcode.app` (unxip, streamed); the xip deleted once out |
-| `applejuice` | the three | toolchains: Swift, C/ObjC, linker, actool, ibtool, metal, plus the `xcode_config` rules_apple reads |
+| `applejuice_runtime` | juicebox's release (sha256-pinned) | Darling, applehost, mldr, the mtlvk host, the launcher (`ajd`, `ajrun`), `applejuice` (`unxip`, the APFS extractor, `dscbake`, make-root, up), their own libraries: juicebox's code only |
+| `applejuice` | the user's MODULE.bazel | the toolchain's identity and inputs (URLs, sha256s, the license acceptance), and the toolchains: Swift, C/ObjC, linker, actool, ibtool, metal, plus the `xcode_config` rules_apple reads |
 
-`applejuice_macos` and `applejuice_xcode` are large (~30 GB and ~13 GB). They are fetched once per output base;
-`--repository_cache` keeps the inputs, not the trees.
+Apple's files go to the launcher's store, not to a repository: an IPSW's root and an Xcode take ~45 GB unpacked, once
+per machine (not per output base).
 
 ## Fast in throwaway containers (Logan, 2026-12-17)
 
@@ -81,9 +89,9 @@ CI containers start empty, so whatever Bazel fetches it fetches every time. Four
 2. **Already on the machine.** `applejuice.toolchain(path = "/opt/applejuice")`: when that directory holds a toolchain
    whose recorded sha256 matches, it is used in place (no copy). For a CI image built with it, or a kept volume (a
    Nimbus lease's `volumes`), or a developer's disk shared by all their workspaces.
-3. **Near and compressed.** The archive (a few GB of zstd) comes over the local network by sha256 (Bazel's
-   downloader, `--experimental_downloader_config` rewriting to a cache such as Nimbus' file server, or the remote
-   asset API), and unpacks with every core: seconds, not minutes.
+3. **Near and compressed.** The launcher fetches the archive (a few GB of zstd) over the local network by sha256 (a
+   mirror in `APPLEJUICE_MIRRORS`, the same rewrite as Bazel's downloader config, such as Nimbus' file server), and
+   unpacks it with every core: seconds, not minutes.
 4. **macOS already up.** The booted macOS the launcher uses comes up in about 4 s; one serves every action of the
    Bazel server.
 
