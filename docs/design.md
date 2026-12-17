@@ -138,3 +138,11 @@ Apple-branded hardware).
   written in at fetch time, the repository's absolute path, over a fixed-length placeholder), Darling's opened files
   (with a margin: its whole `usr/lib/system`, iokitd's closure), mtlvk with lavapipe and the Vulkan loader, and the
   boot logic as a Swift program instead of the scripts. A few tens of MB compressed, before mtlvk and Mesa.
+- **A stock container** (2026-12-17, on a Nimbus lease: Docker 29, `ubuntu:26.04`, Docker's default seccomp profile,
+  no added capabilities, not privileged, an ordinary user, no setuid): Darling's root mode can't make its UTS
+  namespace (no `CAP_SYS_ADMIN`) and its rootless mode can't make a user namespace (Docker's profile refuses it).
+  Its NonRoot mode works, with the prefix already a whole writable Apple root owned by the user (what the extension
+  makes) and two fixes: darlingserver takes such a prefix as it is (AttilaTheFun/darlingserver#1) and applehost
+  installs its own seccomp filter over a container's (AttilaTheFun/juicebox#129). Then macOS 27.0.1's `sh`, Xcode
+  27.2's `swiftc` (a small program in 3 s) and `actool` (an `Assets.car`) run. (`process_vm_readv`/`writev` are
+  missing on these leases' kernel, Docker or not: darlingserver's `/proc/<pid>/mem` fallback does their work.)
