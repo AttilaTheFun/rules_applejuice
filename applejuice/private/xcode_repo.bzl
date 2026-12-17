@@ -37,6 +37,7 @@ ROOT_TOOLS = [
     "usr/bin/sw_vers",
     "usr/bin/actool",
     "usr/bin/ibtool",
+    "usr/bin/derq",
     "usr/libexec/PlistBuddy",
 ]
 
@@ -116,7 +117,7 @@ build --xcode_version_config=@applejuice//:host_xcodes
 build --action_env=APPLEJUICE_SOCKET=$state/run/aj.sock
 build --action_env=DEVELOPER_DIR={forwarders}
 build --action_env=SDKROOT=__APPLEJUICE_SDKROOT__
-build --action_env=PATH={forwarders}/Toolchains/XcodeDefault.xctoolchain/usr/bin:{forwarders}/usr/bin:{root_tools}/usr/bin:/usr/bin:/bin:/usr/sbin:/sbin
+build --action_env=PATH={forwarders}/Toolchains/XcodeDefault.xctoolchain/usr/bin:{forwarders}/usr/bin:{root_tools}/usr/bin:{root_tools}/usr/libexec:/usr/bin:/bin:/usr/sbin:/sbin
 RC
 echo "applejuice: macOS is up; $rc written"
 """.format(
