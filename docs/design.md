@@ -1,0 +1,67 @@
+# rules_applejuice: design
+
+Apple's own build tools (Xcode's swiftc, clang, ld, actool, ibtool, metal, codesign) as Bazel toolchains on arm64
+Linux. They run in macOS's userland on juicebox's runtime (Darling with applehost), unchanged. The user brings both
+of Apple's files, an Xcode .xip and a macOS restore image (.ipsw); this repository ships only its own code.
+
+**The bar** (Logan, 2026-12-17): an IPA built with rules_applejuice in a generic arm64 Linux container is identical
+(apart from what is nondeterministic in Xcode's own output, such as signatures' times) to the same commit's IPA built
+by Xcode in a macOS VM on the same machine, with the same Xcode. rules_applecross's `tools/xcode_equivalence.py`
+judges it. Visor's iOS app is the proof; the first release ships once it passes.
+
+## What the user writes
+
+```starlark
+bazel_dep(name = "rules_applejuice", version = "0.1.0")
+
+applejuice = use_extension("@rules_applejuice//applejuice:extensions.bzl", "applejuice")
+applejuice.xcode(
+    url = "file:///srv/apple/Xcode_27.2.xip",          # or https://, their own mirror
+    sha256 = "…",
+)
+applejuice.macos(
+    url = "https://updates.cdn-apple.com/…/UniversalMac_27.0.1_26A434_Restore.ipsw",
+    sha256 = "…",
+)
+use_repo(applejuice, "applejuice")
+register_toolchains("@applejuice//:all")
+```
+
+Bazel downloads each file and checks its sha256 (`repository_ctx.download`, which takes `file://` as well as
+`https://` and the repository cache, so a second workspace on the machine fetches nothing). Nothing is downloaded
+from Apple unless the user's URL says so.
+
+## Repositories the extension makes
+
+| repository | from | holds |
+|---|---|---|
+| `applejuice_runtime` | this release's assets (sha256-pinned) | Darling, applehost, mldr, mtlvk host, the launcher (`ajd`, `ajrun`), `unxip`, the APFS extractor, `dscbake`, their own glibc |
+| `applejuice_macos` | the user's IPSW | the system volume, the cryptexes, the dyld shared cache baked for applehost (`dscbake`), Data's template; the IPSW deleted once out |
+| `applejuice_xcode` | the user's xip | `Xcode.app` (unxip, streamed); the xip deleted once out |
+| `applejuice` | the three | toolchains: Swift, C/ObjC, linker, actool, ibtool, metal, plus the `xcode_config` rules_apple reads |
+
+`applejuice_macos` and `applejuice_xcode` are large (~30 GB and ~13 GB). They are fetched once per output base;
+`--repository_cache` keeps the inputs, not the trees.
+
+## Running a tool
+
+Every action's executable is a small wrapper (`ajrun`) that hands its argv, environment, working directory and file
+descriptors to `ajd`, the launcher inside a booted macOS, which forks and execs the tool there (17 ms a call,
+measured 2026-12-16). One booted macOS serves a Bazel output base: started by the first action that needs it,
+keyed by the three repositories' hashes, stopped when Bazel's server goes. Bazel's sandbox paths resolve in macOS
+because Apple's root maps Linux's `/` (`/Volumes/SystemRoot`).
+
+Hermeticity: an action sees only its declared inputs, the three repositories and its own outputs. Every compile is
+given an explicit, declared module cache (Clang's and Swift's), never `~/.cache` or macOS's `/var/folders`.
+
+## What a generic container must allow
+
+To be measured and written here before 0.1: the kernel features and container privileges applehost and Darling need
+(seccomp user notification or SIGSYS trapping, `prctl`, the mount namespace for Apple's root), with the exact
+`docker run` / `podman run` flags. No FUSE: the APFS images are read in user space.
+
+## Not in this repository
+
+Apple's files, ever: no xip, IPSW, SDK, framework or dyld cache in the repository, its releases, its CI's
+artifacts or any registry. The README states Apple's license terms as the user's to meet (macOS and Xcode on
+Apple-branded hardware).
