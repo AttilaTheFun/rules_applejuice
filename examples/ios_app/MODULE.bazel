@@ -6,6 +6,7 @@ bazel_dep(name = "rules_applejuice")
 local_path_override(module_name = "rules_applejuice", path = "../..")
 
 bazel_dep(name = "apple_support", version = "2.11.0")
+bazel_dep(name = "bazel_skylib", version = "1.9.0")
 bazel_dep(name = "rules_apple", version = "5.3.1")
 
 # rules_apple on a Linux execution platform (rules_applejuice's patches/rules_apple_on_linux.patch)
