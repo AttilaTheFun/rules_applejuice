@@ -48,13 +48,14 @@ func decompress(
         guard n == want else { throw ApfsError.format("an LZFSE chunk decoded to \(n) bytes, not \(want)") }
     }
 
-    /// LZVN without a block header: wrapped in an LZFSE stream's "bvxn" block and "bvx$" end for the decoder.
+    /// LZVN as decmpfs stores it, raw (no LZFSE block header).
     func lzvn(_ data: ArraySlice<UInt8>, _ want: Int) throws {
-        var stream: [UInt8] = Array("bvxn".utf8)
-        for v in [UInt32(want), UInt32(data.count)] { withUnsafeBytes(of: v.littleEndian) { stream += $0 } }
-        stream += data
-        stream += Array("bvx$".utf8)
-        try lzfse(stream[...], want)
+        let n = data.withUnsafeBytes { input in
+            out.withUnsafeMutableBytes { output in
+                lzvn_raw_decode(output.baseAddress, want, input.baseAddress, data.count)
+            }
+        }
+        guard n == want else { throw ApfsError.format("an LZVN chunk decoded to \(n) bytes, not \(want)") }
     }
 
     switch type {
