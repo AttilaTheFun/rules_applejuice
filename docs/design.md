@@ -90,6 +90,33 @@ CI containers start empty, so whatever Bazel fetches it fetches every time. Four
 Layer 1 makes hermeticity rest on the identity in the key, as on a Mac. The launcher refuses to run an action whose
 toolchain on disk doesn't match the identity it was keyed with.
 
+## The store and the launcher (from what a stock container allows)
+
+A stock container allows Darling only its NonRoot mode, which mounts nothing: the prefix must already be a whole,
+writable Apple root owned by the user (measured, below). So the toolchain's unpacked form *is* that prefix:
+
+    $APPLEJUICE_STORE (default ~/.cache/applejuice)/<identity>/
+        root/          Apple's root: the IPSW's system volume and cryptexes, Xcode.app in root/Applications, the
+                       baked dyld cache, juicebox's edits (its LaunchDaemons, the mount stub, the setup-done mark);
+                       the user's own files, written once by `applejuice materialize`, then the prefix of every boot
+        complete       written last: the identity, the inputs' sha256s, the runtime's version (nothing is used
+                       without it; a half-made root is removed and made again)
+        lock           one boot at a time on a root
+
+`applejuice` (Swift, in the runtime bundle) does the launcher's work:
+
+- `applejuice materialize <inputs.json>`: the store entry, made once per machine: each input fetched (its URLs, or
+  a mirror from `APPLEJUICE_MIRRORS`, the same rewrite as Bazel's downloader config) and checked against its
+  sha256, then unpacked in place (unxip; the IPSW's DMGs out of its zip, AEA-decrypted, apfs-extract) and edited
+  as juicebox's make-root.sh edits a root. A `toolchain` archive is only unpacked; a `path` is only checked.
+- `applejuice up`: macOS booted on the root (Darling's NonRoot mode, `DARLING_LOWER_PATH` set so the prefix is
+  taken as it is) with `ajd` in it; what boot.sh and `juicebox-ci up` do today, without bash, python3, `ip`,
+  `pgrep` or `taskset`. Mutable state (`private/var/tmp`, `private/tmp`, the build user's home) is reset at each
+  boot, so a boot doesn't see the last one's leftovers.
+- `ajrun <tool> <args>`: the action's executable (17 ms a call): its argv, environment, working directory and
+  descriptors to `ajd`, which runs the tool in macOS; `applejuice up` (and `materialize`) first if nothing answers.
+  It refuses to run when the root's identity isn't the action's.
+
 ## Running a tool
 
 Every action's executable is a small wrapper (`ajrun`) that hands its argv, environment, working directory and file
