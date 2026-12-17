@@ -93,6 +93,29 @@ the repository's path, not declared:
 | `applejuice_apple_files` | the user's xip and IPSW, or their archive | Apple's root with Xcode in it, unpacked; `applejuice-complete.json` last |
 | `applejuice` | the user's MODULE.bazel | the toolchain's identity and inputs, and the toolchains |
 
+## Toolchains: rules_apple, rules_swift and apple_support with Xcode's own tools
+
+The seams are the ones rules_applecross uses to build with rules_apple from Linux (its toolchain/ and patches/), with
+one difference: every tool is Xcode's own, run in macOS, not an open-source stand-in.
+
+- **An Xcode-shaped directory of forwarders** in `@applejuice`, generated from the fetched tree: for every executable
+  under `Xcode.app/Contents/Developer` (the toolchain's clang, swiftc, swift-frontend, ld, libtool, lipo, actool,
+  ibtool, codesign, xcrun, ...) a link to `ajrun`, which, called by that name, runs the same path in macOS's Xcode
+  (`/Applications/Xcode.app/Contents/Developer/<path>`) with the action's directory, arguments, environment and
+  descriptors. `DEVELOPER_DIR` and `SDKROOT`, in the environment and in arguments, are the forwarders' directory on
+  Linux and are rewritten to Xcode's in macOS; any other absolute path is reached below `/Volumes/SystemRoot`.
+- **The C/C++ and Swift toolchains** (`@applejuice//:all`, for apple_support's Apple platforms, Linux execution):
+  apple_support's rule-based features with the forwarders as their tools (`wrapped_clang` and `libtool` as Xcode
+  calls them), and a rules_swift toolchain whose driver is Xcode's swiftc; `xcode_config` from the fetched Xcode's
+  version.
+- **rules_apple**, patched as rules_applecross patches it (its actions' macOS execution constraint becomes a
+  toolchain type that Linux satisfies; `xcrun` and `codesign` found on PATH), finds actool, ibtool, codesign and
+  the rest in the forwarders' directory through `DEVELOPER_DIR` and `PATH`.
+- Every action that runs a forwarder carries the toolchain's identity in its key, and is tagged `no-remote`.
+
+First version: the booted macOS is `applejuice up`'s, started before the build, its socket given to the actions
+(`--action_env=APPLEJUICE_SOCKET`); then the persistent worker starts it on the first action that needs it.
+
 ## The launcher
 
 `applejuice up` boots macOS on the repository's tree, as Darling's lower layer, with a writable prefix of its own (an

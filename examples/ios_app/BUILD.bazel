@@ -1,0 +1,42 @@
+load("@rules_cc//cc:objc_library.bzl", "objc_library")
+load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
+load("@rules_apple//apple:ios.bzl", "ios_application")
+load("@rules_swift//swift:swift_library.bzl", "swift_library")
+
+objc_library(
+    name = "Greeting",
+    srcs = ["app/Greeting.m"],
+    hdrs = ["app/Greeting.h"],
+)
+
+swift_library(
+    name = "App",
+    srcs = ["app/App.swift"],
+    deps = [":Greeting"],
+)
+
+ios_application(
+    name = "HelloJuice",
+    bundle_id = "com.example.hellojuice",
+    families = ["iphone"],
+    infoplists = ["app/Info.plist"],
+    minimum_os_version = "17.0",
+    deps = [":App"],
+)
+
+# The bar: this app's .ipa, built here with Xcode's own tools on Linux, is byte for byte the one a Mac builds with the
+# same Xcode (Xcode_27.2.xip, sha256 c28b0552…1978) and plain Bazel (its own toolchains, no rules_applejuice):
+# HelloJuice.ipa.sha256 is the Mac's, measured on a Nimbus macOS VM with that xip installed (2026-12-17), built from
+# clean without caches.
+genrule(
+    name = "HelloJuice_sha256",
+    srcs = [":HelloJuice"],
+    outs = ["HelloJuice.ipa.sha256.out"],
+    cmd = "(sha256sum $< 2>/dev/null || shasum -a 256 $<) | cut -d' ' -f1 > $@",
+)
+
+diff_test(
+    name = "HelloJuice_is_the_macs",
+    file1 = "HelloJuice.ipa.sha256",
+    file2 = ":HelloJuice_sha256",
+)

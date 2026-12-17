@@ -1,0 +1,41 @@
+"""A small iOS app built with Xcode's own tools on Linux (rules_applejuice), to compare with a Mac's build of it."""
+
+module(name = "applejuice_ios_app")
+
+bazel_dep(name = "rules_applejuice")
+local_path_override(module_name = "rules_applejuice", path = "../..")
+
+bazel_dep(name = "apple_support", version = "2.11.0")
+bazel_dep(name = "bazel_skylib", version = "1.9.0")
+bazel_dep(name = "rules_apple", version = "5.3.1")
+
+# rules_apple on a Linux execution platform (rules_applejuice's patches/rules_apple_on_linux.patch)
+single_version_override(
+    module_name = "rules_apple",
+    patch_strip = 1,
+    patches = ["//third_party:rules_apple_on_linux.patch"],
+    version = "5.3.1",
+)
+bazel_dep(name = "rules_swift", version = "4.2.2")
+
+# rules_swift's worker finds swiftc on PATH (rules_applejuice's patches/rules_swift_spawn_on_path.patch)
+single_version_override(
+    module_name = "rules_swift",
+    patch_strip = 1,
+    patches = ["//third_party:rules_swift_spawn_on_path.patch"],
+    version = "4.2.2",
+)
+bazel_dep(name = "rules_cc", version = "0.2.26")
+
+applejuice = use_extension("@rules_applejuice//applejuice:extensions.bzl", "applejuice")
+applejuice.xcode(
+    urls = ["file:///srv/apple/Xcode_27.2.xip"],
+    sha256 = "c28b05526225394fa4017d7f9919c1c898822713edca68872cb4701599f01978",
+    accept_xcode_license = True,
+)
+applejuice.macos(
+    urls = ["https://updates.cdn-apple.com/2026FallFCS/59241290-5d51-4ca8-9df4-31624b9a4eac/UniversalMac_27.0.1_26A434_Restore.ipsw"],
+    sha256 = "2f016638293c3e641b8b25391a76fbc16563b3711915a5551cf8aa0f5598a5c1",
+)
+applejuice.runtime(path = "/opt/applejuice-runtime")
+use_repo(applejuice, "applejuice")

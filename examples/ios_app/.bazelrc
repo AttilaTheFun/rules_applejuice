@@ -1,0 +1,5 @@
+common --enable_bzlmod
+build --ios_multi_cpus=sim_arm64
+build --ios_signing_cert_name=-
+# written by `bazel run @applejuice//:up`
+try-import %workspace%/.applejuice.bazelrc
