@@ -1,0 +1,8 @@
+"""rules_applejuice: Xcode's own tools as Bazel toolchains on arm64 Linux (docs/design.md)."""
+
+module(
+    name = "rules_applejuice",
+    version = "0.0.0",
+)
+
+bazel_dep(name = "platforms", version = "1.0.0")

@@ -1,0 +1,8 @@
+load("@applejuice//:identity.bzl", "IDENTITY")
+
+genrule(
+    name = "identity",
+    srcs = ["@applejuice//:inputs.json"],
+    outs = ["identity.out"],
+    cmd = "echo %s > $@ && cat $(location @applejuice//:inputs.json) >> $@" % IDENTITY,
+)

@@ -1,0 +1,18 @@
+"""The extension's smoke test: the served Xcode 27.2 xip and macOS 27.0.1 IPSW, by sha256 (no file is fetched)."""
+
+module(name = "applejuice_smoke")
+
+bazel_dep(name = "rules_applejuice")
+local_path_override(module_name = "rules_applejuice", path = "../..")
+
+applejuice = use_extension("@rules_applejuice//applejuice:extensions.bzl", "applejuice")
+applejuice.xcode(
+    urls = ["file:///srv/apple/Xcode_27.2.xip"],
+    sha256 = "c28b05526225394fa4017d7f9919c1c898822713edca68872cb4701599f01978",
+    accept_xcode_license = True,
+)
+applejuice.macos(
+    urls = ["https://updates.cdn-apple.com/2026FallFCS/59241290-5d51-4ca8-9df4-31624b9a4eac/UniversalMac_27.0.1_26A434_Restore.ipsw"],
+    sha256 = "2f016638293c3e641b8b25391a76fbc16563b3711915a5551cf8aa0f5598a5c1",
+)
+use_repo(applejuice, "applejuice")
