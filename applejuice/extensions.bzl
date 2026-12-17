@@ -24,7 +24,8 @@ built needs it, or on `bazel fetch` / `bazel vendor`, through Bazel's downloader
     register_toolchains("@applejuice//:all")
 """
 
-load("//applejuice/private:apple_files.bzl", "RULE_VERSION", "applejuice_apple_files", "applejuice_runtime")
+load("//applejuice/private:apple_files.bzl", "RULE_VERSION", "applejuice_apple_files")
+load("//applejuice/private:runtime_repo.bzl", "applejuice_runtime")
 load("//applejuice/private:identity.bzl", "toolchain_identity")
 load("//applejuice/private:toolchain_repo.bzl", "applejuice_toolchain_repo")
 load("//applejuice/private:xcode_repo.bzl", "applejuice_xcode")
