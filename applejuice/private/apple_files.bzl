@@ -131,6 +131,9 @@ def _runtime_impl(rctx):
         # disables)
         for name in ["applejuice", "unxip", "ipsw", "ajrun", "dscbake", "ajd.c", "ajd_request.h", "disabled-jobs.json"]:
             rctx.symlink(rctx.attr.path + "/" + name, "bin/" + name)
+        # (Metal on Vulkan: without a GPU, actool renders an Icon Composer icon blank)
+        if rctx.path(rctx.attr.path + "/mtlvk").exists:
+            rctx.symlink(rctx.attr.path + "/mtlvk", "bin/mtlvk")
     else:
         rctx.download_and_extract(url = rctx.attr.urls, sha256 = rctx.attr.sha256)
     rctx.file("BUILD.bazel", """\

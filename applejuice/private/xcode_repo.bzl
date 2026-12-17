@@ -134,7 +134,7 @@ set -eu
 state="${{XDG_CACHE_HOME:-$HOME/.cache}}/applejuice/{key}"
 mkdir -p "$state"
 {bin}/applejuice up {tree} --mode root --prefix "$state/prefix" --state "$state/run" --launcher {launcher} \\
-  --jobs {bin}/disabled-jobs.json --ajd {bin}/ajd.c "$@"
+  --jobs {bin}/disabled-jobs.json --ajd {bin}/ajd.c $(test -x {bin}/mtlvk && echo --mtlvk {bin}/mtlvk) "$@"
 rc="${{BUILD_WORKSPACE_DIRECTORY:-.}}/.applejuice.bazelrc"
 cat > "$rc" <<RC
 # rules_applejuice: Apple builds through macOS booted by bazel run @applejuice//:up (written by it; not to commit)
