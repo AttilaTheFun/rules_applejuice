@@ -69,6 +69,27 @@ from Apple unless the user's URL says so.
 `applejuice_macos` and `applejuice_xcode` are large (~30 GB and ~13 GB). They are fetched once per output base;
 `--repository_cache` keeps the inputs, not the trees.
 
+## Fast in throwaway containers (Logan, 2026-12-17)
+
+CI containers start empty, so whatever Bazel fetches it fetches every time. Four layers, cheapest first:
+
+1. **Nothing at all on a fully cached build.** Apple's files are not action inputs Bazel hashes (Bazel's own Xcode
+   support does the same on a Mac: actions are keyed by the Xcode version, not by Xcode's files). Every action carries
+   the toolchain's identity (the archive's sha256, or the xip's and IPSW's) in its key, and the files are
+   materialized on the machine only when an action actually runs there, by the launcher, on first use. A build whose
+   actions all hit the remote cache never downloads or unpacks them.
+2. **Already on the machine.** `applejuice.toolchain(path = "/opt/applejuice")`: when that directory holds a toolchain
+   whose recorded sha256 matches, it is used in place (no copy). For a CI image built with it, or a kept volume (a
+   Nimbus lease's `volumes`), or a developer's disk shared by all their workspaces.
+3. **Near and compressed.** The archive (a few GB of zstd) comes over the local network by sha256 (Bazel's
+   downloader, `--experimental_downloader_config` rewriting to a cache such as Nimbus' file server, or the remote
+   asset API), and unpacks with every core: seconds, not minutes.
+4. **macOS already up.** The booted macOS the launcher uses comes up in about 4 s; one serves every action of the
+   Bazel server.
+
+Layer 1 makes hermeticity rest on the identity in the key, as on a Mac. The launcher refuses to run an action whose
+toolchain on disk doesn't match the identity it was keyed with.
+
 ## Running a tool
 
 Every action's executable is a small wrapper (`ajrun`) that hands its argv, environment, working directory and file
