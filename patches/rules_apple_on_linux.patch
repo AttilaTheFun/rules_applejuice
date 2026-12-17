@@ -223,14 +223,3 @@ derq, /usr/libexec/PlistBuddy) are found on PATH, where rules_applejuice's forwa
            "-c",
            "-k",  # use PKZip format for bundletool compatibility.
            "--keepParent",  # preserves the .framework directory.
---- a/tools/xcarchivetool/make_xcarchive.py
-+++ b/tools/xcarchivetool/make_xcarchive.py
-@@ -54,7 +54,7 @@
-   """Returns the codesign information for the given app bundle using codesign tool."""
- 
-   _, _, output = execute.execute_and_filter_output([
--    "/usr/bin/codesign",
-+    "codesign",
-     "-vv",
-     "-d",
-     app_path,
