@@ -45,7 +45,7 @@ xcode_config(
 
 filegroup(
     name = "forwarders",
-    srcs = glob(["Xcode.app/**", "applejuice-root/**"]),
+    srcs = glob(["Xcode.app/**", "applejuice-root/**", "applejuice-path/**"]),
 )
 
 # apple_support's tools, built from its sources by Xcode's clang as apple_support's universal_exec_tool builds them
