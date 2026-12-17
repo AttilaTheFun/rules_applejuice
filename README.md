@@ -17,7 +17,10 @@ Not released yet: see [docs/design.md](docs/design.md) for the design and what h
   docker run --init --security-opt seccomp=unconfined --security-opt systempaths=unconfined -v <volume>:<volume> ...
   ```
 
-  (Running in a stock container with no flags is planned: it needs juicebox's emulation to present launchd as
-  process 1.)
+  **These flags are temporary**: running in a stock container with no flags is the next milestone after the first
+  release's end-to-end build (juicebox's emulation presenting launchd as process 1).
+- Apple's files are fetched on demand: the first action on a machine fetches and unpacks them into a store (about two
+  minutes), and later ones use it. A build whose actions all hit a remote cache fetches nothing. For a machine without
+  network access, `applejuice fetch` fills the store ahead of time.
 - Xcode's and macOS's license terms are yours to meet, as on a Mac: Apple's software licensed for Apple-branded
   hardware. Xcode's license is accepted by you, in your MODULE.bazel, never by default.

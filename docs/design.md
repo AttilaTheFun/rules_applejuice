@@ -90,9 +90,10 @@ CI containers start empty, so whatever Bazel fetches it fetches every time. Four
 Layer 1 makes hermeticity rest on the identity in the key, as on a Mac. The launcher refuses to run an action whose
 toolchain on disk doesn't match the identity it was keyed with.
 
-## Lazy and eager (Manager's conditions, 2026-12-17; the choice is Logan's)
+## Fetching: on demand only (Logan, 2026-12-17)
 
-Lazy (the default proposed above) and eager both exist; the extension takes `applejuice.fetch(mode = "lazy" | "eager")`.
+One mode. Apple's files are fetched and unpacked on the machine the first time an action there needs them, never at
+Bazel's fetch time, and never as action inputs. Its conditions (Manager's, accepted):
 
 1. **The store is content-addressed and checked.** An entry is `<store>/<identity>/` (the identity is made of the
    inputs' sha256s). It is made in `<store>/.tmp-<random>/`: each input fetched to a file there and its sha256
@@ -109,18 +110,16 @@ Lazy (the default proposed above) and eager both exist; the extension takes `app
    Remote execution works where the executors are arm64 Linux with the runtime: each executor's worker makes its own
    store entry from the mirrors (or uses a `path` one baked into the executor's image), and since actions are keyed
    by identity, results are shared through the remote cache as for any action.
-3. **Eager mode, fully hermetic and offline once fetched.** `applejuice.fetch(mode = "eager")`: the extension's
-   repositories download the inputs with `repository_ctx.download` (the downloader config, the repository cache,
-   `--distdir`), check their sha256s, and unpack them into the repository: the store entry is that repository's
-   directory, and the launcher uses it as a `path` toolchain. After one fetch nothing goes to the network
-   (`--nofetch` builds work). Its costs are the ones lazy avoids: every output base, every CI container, fetches and
-   unpacks ~40 GB (or the toolchain archive's few) before its first action, cached or not.
-4. **No Apple bytes in Bazel's outputs or cache from this repository: only identities.** Neither mode makes Apple's
-   files action inputs or outputs: the toolchain's repositories hold identities (lazy) or are external repositories
-   (eager), which no remote cache stores. The launcher's store is outside Bazel. The two places Apple's bytes can
-   appear are the user's: their own build's outputs hold what Xcode puts in a product on a Mac too (a Swift
-   runtime library copied into an app, say); and `@rules_applejuice//toolchain:archive`, whose output *is* Apple's
-   files, is tagged `no-remote`, `no-cache` and `no-remote-cache`, so it never enters a shared cache.
+3. **Offline machines: a pre-seed, not a mode.** `applejuice fetch <inputs>` (the runtime's command) fills the store
+   ahead of time, from the same URLs or a local copy, with the same checks; a machine with the entry complete never
+   goes to the network. A CI image or a kept volume can carry a store that way (the `path` form uses one in place).
+4. **No Apple bytes in Bazel's outputs or cache from this repository: only identities.** Apple's files are never
+   action inputs or outputs, and the launcher's store is outside Bazel. The two places Apple's bytes can appear are the
+   user's: their own build's outputs hold what Xcode puts in a product on a Mac too (a Swift runtime library copied
+   into an app, say); and `@rules_applejuice//toolchain:archive`, whose output *is* Apple's files, is tagged
+   `no-remote`, `no-cache` and `no-remote-cache`, so it never enters a shared cache.
+5. **Xcode's license is the user's to accept**: `applejuice.xcode(accept_xcode_license = True)`, never a default;
+   without it the extension fails and says so.
 
 ## The store and the launcher (from what a stock container allows)
 
@@ -159,6 +158,16 @@ because Apple's root maps Linux's `/` (`/Volumes/SystemRoot`).
 
 Hermeticity: an action sees only its declared inputs, the three repositories and its own outputs. Every compile is
 given an explicit, declared module cache (Clang's and Swift's), never `~/.cache` or macOS's `/var/folders`.
+
+## Containers: the two flags now, none after the first build (Logan, 2026-12-17)
+
+For now the documented requirement is Darling's rootless mode, which gives Apple's launchd the PID namespace it needs
+(it runs only as process 1): in Docker, `--security-opt seccomp=unconfined --security-opt systempaths=unconfined`,
+`--init`, and a volume for the prefix (it and `<prefix>.workdir` beside it on one filesystem that isn't overlayfs).
+**These flags are temporary.** The next milestone after the first end-to-end build (Visor's IPA) is a stock container
+with no flags: juicebox's emulation presenting launchd as process 1 in Darling's NonRoot mode (launchd's pid and 1
+swapped wherever a pid crosses: getpid, getppid, kill, wait4, proc_info, sysctl, spawn results, darlingserver's audit
+tokens), so that nothing is asked of the container. It is committed, not optional.
 
 ## What a generic container must allow
 
