@@ -186,6 +186,30 @@ public final class Container {
         volumeSuperblocks.map { (String(decoding: $0[704..<960].prefix { $0 != 0 }, as: UTF8.self), $0.u16(964)) }
     }
 
+    /// What reading volume `index` starts from, for diagnosing an image that doesn't read.
+    public func describe(_ index: Int) throws -> String {
+        let sb = volumeSuperblocks[index]
+        var lines = [
+            "container xid \(xid), block size \(device.blockSize)",
+            "volume xid \(sb.u64(16)) type \(String(sb.u32(24), radix: 16)) incompat \(String(sb.u64(56), radix: 16)) fs_flags \(String(sb.u64(264), radix: 16))",
+            "root tree type \(String(sb.u32(116), radix: 16)) oid \(sb.u64(136)); omap \(sb.u64(128)); fext tree \(sb.u64(1032)) type \(String(sb.u32(1040), radix: 16)); files \(sb.u64(184)) dirs \(sb.u64(192)) symlinks \(sb.u64(200))",
+        ]
+        let omapBlock = try device.block(sb.u64(128))
+        lines.append("omap block type \(String(omapBlock.u32(24), radix: 16)) flags \(String(omapBlock.u32(32), radix: 16)) tree type \(String(omapBlock.u32(40), radix: 16)) tree \(omapBlock.u64(48))")
+        var entries: [(UInt64, UInt64, UInt32, UInt64)] = []
+        try walkTree(device, root: omapBlock.u64(48), child: { $0 }) { node, key, value in
+            entries.append((node.bytes.u64(key.lowerBound), node.bytes.u64(key.lowerBound + 8), node.bytes.u32(value.lowerBound), node.bytes.u64(value.lowerBound + 8)))
+        }
+        lines.append("omap entries \(entries.count): " + entries.prefix(8).map { "oid \($0.0) xid \($0.1) flags \(String($0.2, radix: 16)) -> \($0.3)" }.joined(separator: "; "))
+        let rootOid = sb.u64(136)
+        let rootAddress = sb.u32(116) & 0x4000_0000 != 0 ? rootOid : (entries.last { $0.0 == rootOid }?.3 ?? 0)
+        if rootAddress != 0 {
+            let root = try device.block(rootAddress)
+            lines.append("root node at \(rootAddress): oid \(root.u64(8)) type \(String(root.u32(24), radix: 16)) subtype \(String(root.u32(28), radix: 16)) flags \(String(root.u16(32), radix: 16)) level \(root.u16(34)) keys \(root.u32(36))")
+        }
+        return lines.joined(separator: "\n")
+    }
+
     public func volume(_ index: Int) throws -> Volume {
         try Volume(device: device, superblock: volumeSuperblocks[index], containerXid: xid)
     }

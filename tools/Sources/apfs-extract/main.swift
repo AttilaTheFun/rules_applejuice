@@ -18,7 +18,10 @@ guard arguments.count == 1 || arguments.count == 2 else {
 do {
     let container = try Container(path: arguments[0])
     guard arguments.count == 2 else {
-        for (i, v) in container.volumeNames.enumerated() { print("\(i)\t\(v.name)\trole \(v.role)") }
+        for (i, v) in container.volumeNames.enumerated() {
+            print("\(i)\t\(v.name)\trole \(v.role)")
+            if ProcessInfo.processInfo.environment["APFS_DESCRIBE"] != nil { print(try container.describe(i)) }
+        }
         exit(0)
     }
     let start = Date()
