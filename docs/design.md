@@ -134,6 +134,13 @@ To be measured and written here before 0.1: the kernel features and container pr
 (seccomp user notification or SIGSYS trapping, `prctl`, the mount namespace for Apple's root), with the exact
 `docker run` / `podman run` flags. No FUSE: the APFS images are read in user space.
 
+## What is where
+
+rules_applejuice is Starlark, docs and tests: no compiled code and no releases of tools. Everything that runs is
+juicebox's (AttilaTheFun/juicebox): Darling, applehost, mtlvk, the launcher, and `runtime/`, the Swift tools
+(unxip, apfs-extract, the root maker, `applejuice`'s commands), released together as the runtime bundle that this
+repository's extension fetches by sha256. juicebox's own CI image is made with the same tools.
+
 ## Not in this repository
 
 Apple's files, ever: no xip, IPSW, SDK, framework or dyld cache in the repository, its releases, its CI's
@@ -142,7 +149,7 @@ Apple-branded hardware).
 
 ## Measured (2026-12-17, Nimbus container leases on local/ci:6, 8 CPUs)
 
-- **IPSW, no FUSE** (`apfs-extract`): macOS 27.0.1 (26A434)'s system volume (unsealed in the IPSW: 484,021 inodes,
+- **IPSW, no FUSE** (`apfs-extract`, in juicebox's runtime/): macOS 27.0.1 (26A434)'s system volume (unsealed in the IPSW: 484,021 inodes,
   22 GB, LZVN-compressed files) in 32 s; its system cryptex (sealed, LZBITMAP, the dyld caches; 7.5 GB) in 19 s and
   its app cryptex in under 1 s. Against juicebox's CI root (made through apfs-fuse): every regular file's bytes the
   same (311,248 paths; the three that differ are the ones make-root.sh changes), the cryptexes' too (9,342 paths),
@@ -150,7 +157,7 @@ Apple-branded hardware).
   the nanosecond) the same for all 514,410 entries. juicebox's make-root.sh with apfs-extract in place of apfs-fuse
   and `ipsw extract --dyld` (which mounts through FUSE too) makes a root in 94 s from the IPSW, which boots (launchd,
   405 jobs; WindowServer, loginwindow; codesign and plutil work).
-- **xip** (`unxip`): Xcode 27.2 (27B52; 2,045,843,072 bytes) in 60 s: 99,964 files (9.5 GB), 29,961 directories,
+- **xip** (`unxip`, in juicebox's runtime/): Xcode 27.2 (27B52; 2,045,843,072 bytes) in 60 s: 99,964 files (9.5 GB), 29,961 directories,
   11,204 symbolic links, 26,063 hard links (each later link's "NULLcanary" placeholder checked). Against the App
   Store's Xcode 27.2 (the CI image's, which has `_MASReceipt`): 1,995 binaries differ only in their signatures (the
   App Store's are re-signed with a timestamp; the same CDHashes, every one sampled), and some SDK headers' modes
