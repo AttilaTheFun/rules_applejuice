@@ -81,6 +81,7 @@ public final class Extractor {
         let xattrs = volume.xattrs[id] ?? [:]
         if case .embedded(let header)? = xattrs["com.apple.decmpfs"] {
             var offset: off_t = 0
+            do {
             try decompress(
                 header: header,
                 resourceFork: {
@@ -95,6 +96,9 @@ public final class Extractor {
                     try self.pwriteAll(fd, bytes, at: offset)
                     offset += off_t(bytes.count)
                 })
+            } catch {
+                throw ApfsError.format("\(path) (decmpfs type \(header.count >= 8 ? header.u32(4) : 0)): \(error)")
+            }
             report.bytes += UInt64(offset)
             return
         }
