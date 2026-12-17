@@ -60,7 +60,7 @@ private func xip(cpio: [UInt8], chunk: Int) -> [UInt8] {
     cpio += entry("./Xcode.app/Contents/big", mode: 0o100755, ino: 5, data: big)
     cpio += entry("./Xcode.app/Contents/Current", mode: 0o120755, ino: 6, data: Array("big".utf8))
     cpio += entry("./Xcode.app/Contents/one", mode: 0o100644, ino: 7, nlink: 2, data: Array("same".utf8))
-    cpio += entry("./Xcode.app/Contents/two", mode: 0o100644, ino: 7, nlink: 2)
+    cpio += entry("./Xcode.app/Contents/two", mode: 0o100644, ino: 7, nlink: 2, data: Array("NULL".utf8))  // (Apple's placeholder, for 4 bytes)
     cpio += entry("./Xcode.app/Contents/empty", mode: 0o100600, ino: 8)
     cpio += entry("TRAILER!!!", mode: 0, ino: 0)
     cpio += [UInt8](repeating: 0, count: 300)
@@ -101,4 +101,26 @@ private func xip(cpio: [UInt8], chunk: Int) -> [UInt8] {
     let toc = "<toc><file id=\"1\"><name>Metadata</name><data><offset>20</offset><length>5</length></data></file>"
         + "<file id=\"2\"><data><length>99</length><offset>25</offset><encoding style=\"application/octet-stream\"/></data><name>Content</name></file></toc>"
     #expect(try entryIn(toc: toc, named: "Content") == XarEntry(offset: 25, length: 99, encoding: "application/octet-stream"))
+}
+
+@Test func refusesDataInALaterHardLink() throws {
+    var cpio = entry("./one", mode: 0o100644, ino: 7, nlink: 2, data: Array("same".utf8))
+    cpio += entry("./two", mode: 0o100644, ino: 7, nlink: 2, data: Array("diff".utf8))
+    cpio += entry("TRAILER!!!", mode: 0, ino: 0)
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("unxip-\(UUID().uuidString)").path
+    defer { try? FileManager.default.removeItem(atPath: dir) }
+    try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+    try Data(xip(cpio: cpio, chunk: 4096)).write(to: URL(fileURLWithPath: dir + "/x.xip"))
+    #expect(throws: XipError.cpio("a later hard link carries data: ./two")) { try unxip(dir + "/x.xip", into: dir + "/out") }
+}
+
+@Test func refusesAPathThroughASymbolicLink() throws {
+    var cpio = entry("./out", mode: 0o120755, ino: 1, data: Array("/tmp".utf8))
+    cpio += entry("./out/evil", mode: 0o100644, ino: 2, data: [1])
+    cpio += entry("TRAILER!!!", mode: 0, ino: 0)
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("unxip-\(UUID().uuidString)").path
+    defer { try? FileManager.default.removeItem(atPath: dir) }
+    try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+    try Data(xip(cpio: cpio, chunk: 4096)).write(to: URL(fileURLWithPath: dir + "/x.xip"))
+    #expect(throws: XipError.unsafePath("./out/evil")) { try unxip(dir + "/x.xip", into: dir + "/out") }
 }

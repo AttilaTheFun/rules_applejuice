@@ -21,6 +21,8 @@ public final class CpioExtractor {
         case name(Header)
         case data(Header, path: String, fd: Int32, remaining: UInt64)
         case link(Header, path: String, target: [UInt8], remaining: UInt64)
+        /// A later hard link's placeholder for the data its first link holds: "NULLcanary", then zeros.
+        case placeholder(path: String, offset: UInt64, remaining: UInt64)
         case done
     }
 
@@ -33,6 +35,9 @@ public final class CpioExtractor {
     private var pending: [UInt8] = []
     /// The first path written for each (device, inode) with more than one link.
     private var linked: [String: String] = [:]
+    /// The symbolic links written (relative paths): no later entry may be written through one.
+    private var symlinks: Set<String> = []
+    private static let canary = Array("NULLcanary".utf8)
     /// Directory modes and times, set at the end (deepest first): a read-only directory must still take its files.
     private var directories: [(path: String, mode: UInt32, mtime: Int)] = []
     public private(set) var counts = Counts()
@@ -80,6 +85,16 @@ public final class CpioExtractor {
                 } else {
                     state = .link(h, path: path, target: target, remaining: remaining - UInt64(n))
                 }
+            case .placeholder(let path, let offset, let remaining):
+                let n = Int(min(UInt64(input.count), remaining))
+                for (i, byte) in input.prefix(n).enumerated() {
+                    let at = Int(offset) + i
+                    let expected = at < Self.canary.count ? Self.canary[at] : 0
+                    guard byte == expected else { throw XipError.cpio("a later hard link carries data: \(path)") }
+                }
+                input = input.dropFirst(n)
+                state = remaining - UInt64(n) == 0
+                    ? .header : .placeholder(path: path, offset: offset + UInt64(n), remaining: remaining - UInt64(n))
             }
         }
     }
@@ -137,6 +152,12 @@ public final class CpioExtractor {
             state = try skipping(h)
             return
         }
+        // never through a symbolic link the archive made
+        var ancestor = ""
+        for part in relative.split(separator: "/").dropLast() {
+            ancestor += (ancestor.isEmpty ? "" : "/") + part
+            guard !symlinks.contains(ancestor) else { throw XipError.unsafePath(name) }
+        }
         let path = root + "/" + relative
         if let slash = path.lastIndex(of: "/") { try makeDirectories(String(path[..<slash])) }
         switch h.mode & 0o170000 {
@@ -146,15 +167,16 @@ public final class CpioExtractor {
             counts.directories += 1
             state = try skipping(h)
         case 0o120000:
+            symlinks.insert(relative)
             state = .link(h, path: path, target: [], remaining: h.fileSize)
             if h.fileSize == 0 { throw XipError.cpio("an empty symbolic link: \(name)") }
         case 0o100000:
             let key = "\(h.dev):\(h.ino)"
-            if h.nlink > 1, h.fileSize == 0, let first = linked[key] {
+            if h.nlink > 1, let first = linked[key] {
                 unlink(path)
                 guard link(first, path) == 0 else { throw XipError.system("link \(path)", errno) }
                 counts.hardLinks += 1
-                state = .header
+                state = h.fileSize == 0 ? .header : .placeholder(path: name, offset: 0, remaining: h.fileSize)
                 return
             }
             if h.nlink > 1 && linked[key] == nil { linked[key] = path }
