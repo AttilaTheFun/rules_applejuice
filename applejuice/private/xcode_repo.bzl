@@ -144,7 +144,7 @@ if [ -x {bin}/mtlvk ]; then
   for m in $manifests; do
     [ -f "$m" ] || continue
     files="$files $m"
-    lib=$(sed -n 's/.*"library_path"[^"]*"\([^"]*\)".*/\1/p' "$m")
+    lib=$(sed -n 's/.*"library_path"[^"]*"\\([^"]*\\)".*/\\1/p' "$m")
     case "$lib" in /*) [ -f "$lib" ] && files="$files $lib" ;; esac
   done
   gpu="mtlvk:$(cat $files | sha256sum | cut -c1-64)"

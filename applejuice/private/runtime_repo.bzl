@@ -10,6 +10,8 @@ def _runtime_impl(rctx):
         # disables)
         names = ["applejuice", "unxip", "ipsw", "ajrun", "dscbake", "ajd.c", "ajd_request.h", "disabled-jobs.json"]
         # (Metal on Vulkan: without a GPU, actool renders an Icon Composer icon blank)
+        # (watched whether or not it's there: adding or removing it re-fetches)
+        rctx.watch(rctx.attr.path + "/mtlvk")
         if rctx.path(rctx.attr.path + "/mtlvk").exists:
             names.append("mtlvk")
         for name in names:
