@@ -63,3 +63,8 @@ run its Apple actions on Linux and find macOS's programs on PATH, and rules_swif
 changes what a Mac builds.
 
 Measured: examples/ios_app's `.ipa` is byte for byte a Mac's with the same Xcode (its test, `HelloJuice_is_the_macs`).
+
+## Known differences
+
+Icon Composer icons' rasters differ from a Mac's by one step in a few pixels; everything else is byte for byte
+the same. See [docs/known-differences.md](docs/known-differences.md).
