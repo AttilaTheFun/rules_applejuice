@@ -1,0 +1,121 @@
+# rules_applejuice's release (Logan, 2026-12-17: publish once an identical Visor IPA builds in a generic Linux
+# container; 2026-12-18: the known difference is Icon Composer's rasters and the signatures over them), dispatched by
+# hand, main only, on Nimbus' `ci` runner (local/ci). Three checks, then a draft release of v<version> with their proof,
+# which Logan publishes:
+#   1. tools/signature-check's own tests;
+#   2. examples/ios_app on juicebox's released runtime: HelloJuice byte for byte a Mac's (HelloJuice_is_the_macs);
+#   3. Visor's iPhone app at a pinned commit through its --config=applejuice, with this commit of rules_applejuice,
+#      against the Mac's plain Xcode 27.2 build of it (the reference IPA, by its sha256 in Nimbus' file server):
+#      rules_applecross's xcode_equivalence.py --approximate-icon-rasters accepts the Icon Composer rasters, and
+#      tools/signature-check accepts nothing else but CodeResources entries for those files and Mach-O signatures.
+# Apple's xip and restore image come from Nimbus' private file server only for the checks and are deleted after; the
+# release itself is this repository's code (its source archive is what the registry entry points at).
+name: release
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "The version to release (N.N.N): MODULE.bazel's module version must be it"
+        required: true
+permissions:
+  contents: write
+concurrency:
+  group: rules_applejuice-release
+  cancel-in-progress: false
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, ci]
+    timeout-minutes: 90
+    env:
+      VERSION: ${{ inputs.version }}
+      # Visor's commit, and the Mac's plain Xcode 27.2 build of its //applications/visor_ios (--config=alpha
+      # --config=ci_device -c opt, on a Nimbus xcode_27_2 VM with the xip's Xcode): the reference, built at 59287ae, of
+      # which this commit changes only MODULE.bazel's dev dependency (#758)
+      VISOR_COMMIT: 60ecdf88473a36c4a04d45a2bd13cfa8634cfc6d
+      REFERENCE_IPA_SHA256: 53e4614e5e3b1757d13ba3f97036a51af2382ee928b97d3f88a2363f62390662
+      RULES_APPLECROSS_COMMIT: 47493b618119682fa164c29f3f25aabe703fcd46
+      BUILD_TOOLS_VERSION: v0.11.4
+      XIP_SHA256: c28b05526225394fa4017d7f9919c1c898822713edca68872cb4701599f01978
+      IPSW_SHA256: 2f016638293c3e641b8b25391a76fbc16563b3711915a5551cf8aa0f5598a5c1
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - name: The version (MODULE.bazel's, not yet released)
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::the version is N.N.N"; exit 1; }
+          grep -q "^    version = \"$VERSION\",$" MODULE.bazel || { echo "::error::MODULE.bazel's module version isn't $VERSION"; exit 1; }
+          ! git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" > /dev/null || { echo "::error::v$VERSION exists"; exit 1; }
+      - name: tools/signature-check's tests
+        run: |
+          set -o pipefail
+          cd tools/signature-check && swift build -j 8 --build-tests && swift test --skip-build 2>&1 | tee "$RUNNER_TEMP/signature-check-tests.log"
+          swift build -j 8 -c release
+      - name: Apple's files and the reference IPA (Nimbus' private file server)
+        run: |
+          HOST=$(sed -n 's|^build --remote_cache=http://\([^:]*\):.*|\1|p' ~/.bazelrc | head -1)
+          mkdir -p /srv/apple && cd /srv/apple
+          curl -fsS --netrc -o macos.ipsw "http://$HOST:7490/files/sha256/$IPSW_SHA256"
+          curl -fsS --netrc -o Xcode_27.2.xip "http://$HOST:7490/files/sha256/$XIP_SHA256"
+          curl -fsS --netrc -o "$RUNNER_TEMP/mac.ipa" "http://$HOST:7490/files/sha256/$REFERENCE_IPA_SHA256"
+          printf '%s  %s\n' "$IPSW_SHA256" macos.ipsw "$XIP_SHA256" Xcode_27.2.xip "$REFERENCE_IPA_SHA256" "$RUNNER_TEMP/mac.ipa" | sha256sum -c
+      - name: HelloJuice on the released runtime, byte for byte a Mac's
+        run: |
+          set -o pipefail
+          cd examples/ios_app
+          sed -i "s|https://updates.cdn-apple.com/[^\"]*|file:///srv/apple/macos.ipsw|" MODULE.bazel
+          bazel run --remote_cache= @applejuice//:up
+          bazel test --remote_cache= --test_output=errors //:HelloJuice_is_the_macs 2>&1 | tee "$RUNNER_TEMP/hellojuice.log"
+          # (tests-proof reads XCTest's and Swift Testing's totals: Bazel's pass, which pipefail has made sure of, in
+          # Swift Testing's words)
+          echo "Test run with 1 test passed (Bazel: //:HelloJuice_is_the_macs)" >> "$RUNNER_TEMP/hellojuice.log"
+          bazel run --remote_cache= @applejuice//:down
+      - name: Visor's iPhone app through --config=applejuice, against the Mac's
+        run: |
+          set -o pipefail
+          git clone -q --no-single-branch https://github.com/AttilaTheFun/visor "$RUNNER_TEMP/visor"
+          git clone -q https://github.com/apple-cross-toolchain/rules_applecross "$RUNNER_TEMP/rac"
+          git -C "$RUNNER_TEMP/rac" checkout -q "$RULES_APPLECROSS_COMMIT"
+          cd "$RUNNER_TEMP/visor" && git checkout -q "$VISOR_COMMIT"
+          # this commit of rules_applejuice (whatever Visor pins), Apple's files from /srv/apple, and the runtime
+          # examples/ios_app pins (juicebox's release)
+          perl -0pi -e 's/git_override\(\n    module_name = "rules_applejuice",\n.*?\n\)\n//s' MODULE.bazel
+          echo "local_path_override(module_name = \"rules_applejuice\", path = \"$GITHUB_WORKSPACE\")" >> MODULE.bazel
+          sed -i "s|https://apple-xcode.invalid/Xcode_27.2.xip|file:///srv/apple/Xcode_27.2.xip|; s|https://updates.cdn-apple.com/[^\"]*|file:///srv/apple/macos.ipsw|" MODULE.bazel
+          runtime=$(grep '^applejuice.runtime(' "$GITHUB_WORKSPACE/examples/ios_app/MODULE.bazel")
+          sed -i "s|^applejuice.runtime(.*|$runtime|" MODULE.bazel
+          bazel run --remote_cache= @applejuice//:up
+          bazel build --remote_cache= --config=applejuice --config=alpha --config=ci_device -c opt //applications/visor_ios
+          ipa=$(bazel cquery --remote_cache= --config=applejuice --config=alpha --config=ci_device -c opt --output=files //applications/visor_ios | grep '\.ipa$')
+          cd "$RUNNER_TEMP" && mkdir xcode ours && (cd xcode && unzip -q ../mac.ipa) && (cd ours && unzip -q "$RUNNER_TEMP/visor/$ipa")
+          python3 rac/tools/xcode_equivalence.py xcode ours | sed 's/^different: //' | sort > strict.txt || true
+          python3 rac/tools/xcode_equivalence.py --approximate-icon-rasters xcode ours | sed 's/^different: //' | sort > approximate.txt || true
+          accepted=(); while read -r path; do accepted+=(--accepted "$path"); done < <(comm -23 strict.txt approximate.txt)
+          "$GITHUB_WORKSPACE/tools/signature-check/.build/release/signature-check" "${accepted[@]}" xcode ours 2>&1 | tee visor.log
+          echo "Test run with 1 test passed (Visor's IPA: Xcode's but for Icon Composer rasters and the signatures over them)" >> visor.log
+      - if: always()
+        name: Down; Apple's files gone
+        run: |
+          (cd "$RUNNER_TEMP/visor" 2>/dev/null && bazel run --remote_cache= @applejuice//:down; bazel clean --expunge) || true
+          (cd examples/ios_app && bazel clean --expunge) || true
+          rm -rf /srv/apple "$RUNNER_TEMP/mac.ipa" "$RUNNER_TEMP/xcode" "$RUNNER_TEMP/ours"
+      - name: The proof (build_tools' tests-proof) and its comparison with the release before's (proof-diff)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git clone --quiet --depth 1 --branch "$BUILD_TOOLS_VERSION" https://github.com/AttilaTheFun/build_tools.git "$RUNNER_TEMP/build_tools"
+          swift build -c release --package-path "$RUNNER_TEMP/build_tools" --product tests-proof
+          swift build -c release --package-path "$RUNNER_TEMP/build_tools" --product proof-diff
+          bin="$(swift build -c release --package-path "$RUNNER_TEMP/build_tools" --show-bin-path)"
+          cd "$RUNNER_TEMP"
+          "$bin/tests-proof" --out proof --zip proof.zip --app rules_applejuice --version "$VERSION" \
+            "signature-check=tools/signature-check's tests (Linux)=$RUNNER_TEMP/signature-check-tests.log" \
+            "hellojuice=HelloJuice on juicebox's released runtime, byte for byte a Mac's=$RUNNER_TEMP/hellojuice.log" \
+            "visor=Visor's iPhone app: Xcode's but for Icon Composer rasters and their signatures=$RUNNER_TEMP/visor.log"
+          "$bin/proof-diff" make proof.zip --out proof-diff.json
+      - name: The draft release (Logan publishes it)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v$VERSION" --draft --target "$GITHUB_SHA" --title "rules_applejuice $VERSION" \
+            --notes "rules_applejuice $VERSION, from $GITHUB_SHA by run $GITHUB_RUN_ID. Checked: tools/signature-check's tests; examples/ios_app on juicebox's released runtime (HelloJuice byte for byte a Mac's); Visor's iPhone app at $VISOR_COMMIT through --config=applejuice, the same as the Mac's plain Xcode 27.2 build but for Icon Composer rasters and the signatures over them (docs/known-differences.md). Its proof (proof.zip) is those three." \
+            "$RUNNER_TEMP/proof.zip" "$RUNNER_TEMP/proof-diff.json"
