@@ -7,24 +7,11 @@ local_path_override(module_name = "rules_applejuice", path = "../..")
 
 bazel_dep(name = "apple_support", version = "2.11.0")
 bazel_dep(name = "bazel_skylib", version = "1.9.0")
-bazel_dep(name = "rules_apple", version = "5.3.1")
+# rules_apple and rules_swift with rules_applejuice's patches (patches/), from AttilaTheFun/bazel_registry (.bazelrc)
+bazel_dep(name = "rules_apple", version = "5.3.1.applejuice.1")
 
-# rules_apple on a Linux execution platform (rules_applejuice's patches/rules_apple_on_linux.patch)
-single_version_override(
-    module_name = "rules_apple",
-    patch_strip = 1,
-    patches = ["//third_party:rules_apple_on_linux.patch"],
-    version = "5.3.1",
-)
-bazel_dep(name = "rules_swift", version = "4.2.2")
+bazel_dep(name = "rules_swift", version = "4.2.2.applejuice.1")
 
-# rules_swift's worker finds swiftc on PATH (rules_applejuice's patches/rules_swift_spawn_on_path.patch)
-single_version_override(
-    module_name = "rules_swift",
-    patch_strip = 1,
-    patches = ["//third_party:rules_swift_spawn_on_path.patch"],
-    version = "4.2.2",
-)
 bazel_dep(name = "rules_cc", version = "0.2.26")
 
 applejuice = use_extension("@rules_applejuice//applejuice:extensions.bzl", "applejuice")
