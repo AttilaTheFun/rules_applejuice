@@ -44,7 +44,7 @@ bazel_dep(name = "rules_swift", version = "4.2.2.applejuice.1")
 applejuice = use_extension("@rules_applejuice//applejuice:extensions.bzl", "applejuice")
 applejuice.xcode(urls = ["file:///…/Xcode_27.2.xip"], sha256 = "…", accept_xcode_license = True)
 applejuice.macos(urls = ["https://updates.cdn-apple.com/…/UniversalMac_27.0.1_26A434_Restore.ipsw"], sha256 = "…")
-applejuice.runtime(…)  # juicebox's runtime
+applejuice.runtime(urls = ["https://github.com/AttilaTheFun/juicebox/releases/download/…/applejuice-runtime-….tar.zst"], sha256 = "…")  # juicebox's runtime: open-source code only, with its own glibc
 use_repo(applejuice, "applejuice")
 ```
 

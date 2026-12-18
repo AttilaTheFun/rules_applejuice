@@ -28,6 +28,11 @@ def _runtime_impl(rctx):
         if len(rctx.attr.sha256) != 64:
             fail("applejuice.runtime: sha256 must be 64 hex digits")
         rctx.download_and_extract(url = rctx.attr.urls, sha256 = rctx.attr.sha256)
+        # juicebox's release: one relocatable directory (its own glibc and loader, Darling, mtlvk and lavapipe), its
+        # placeholder prefix rewritten to where it now is, by its own loader (nothing in it runs before this)
+        result = rctx.execute(["lib/ld-linux-aarch64.so.1", "--library-path", "lib", "bin/applejuice", "relocate", "."])
+        if result.return_code != 0:
+            fail("applejuice: relocating juicebox's runtime failed:\n" + result.stdout + result.stderr)
         identity = "runtime:" + rctx.attr.sha256.lower()
     # (part of every action's key, with the toolchain's and the GPU's: applejuice/private/xcode_repo.bzl's up.sh)
     rctx.file("identity.txt", identity + "\n")
