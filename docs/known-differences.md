@@ -6,14 +6,24 @@ Metal), and juicebox runs Metal on Linux through mtlvk, metal2vulkan and lavapip
 GPU operation actool's renderer was measured to use has been brought to the Mac's rounding where it could be (see
 juicebox's `tools/gpu-precision/FINDINGS.md`), but a few passes still round differently.
 
-What differs, for Visor's icon (Xcode 27.2, compared with a Nimbus macOS VM, 2026-12-18):
+What differs, for Visor's icon (Xcode 27.2; juicebox's runtime bundle as rules_applejuice fetches it, so without the
+Mac's rcp/rsqrt tables, which no release carries; compared with Xcode's own rendering on a Mac VM, 2026-12-18):
 
 | Rendering | Pixels that differ | By |
 |---|---|---|
-| The 120 px app icon (`Visor60x60@2x.png`) | 54 of 14,400 | 1 in one 8-bit channel |
-| The 1024 px icon in the asset catalog, any appearance | 2,843 of 1,048,576 | 1 (88 channels by 2) |
-| Dark appearance | 3,557 of 1,048,576 | 1 or 2 |
-| Tinted appearance | 324 of 1,048,576 | 1 or 2 |
+| iOS: the 120 px app icon (`60x60@2x`) | 54 of 14,400 | 1 in one 8-bit channel |
+| iOS: the 152 px iPad icon (`76x76@2x~ipad`) | 77 of 23,104 | 1 |
+| iOS: the 1024 px icon in the asset catalog, any appearance | 2,846 of 1,048,576 | 1 (88 channels by 2) |
+| iOS: dark appearance | 3,563 of 1,048,576 | 1 or 2 |
+| iOS: tinted appearance | 326 of 1,048,576 | 1 or 2 |
+| macOS: 1024 pt @1x and 512 pt @2x | 2,599 and 2,439 of 1,048,576 | 1 or 2 |
+| macOS: 256 pt @2x down to 16 pt @2x | 643, 210, 101, 51, 17 | up to 8 (128 pt), mostly 1 |
+| macOS: the `.icns` members (16, 32, 128, 256 px) | 0, 4, 64, 182 | 1 to 4 |
+
+(The images are rules_applecross's `tools/icon_flattened.py` set, rendered once by Xcode on a Mac and once by Xcode's
+own actool on juicebox's mtlvk and lavapipe. With lavapipe's optional tables of a Mac's rcp/rsqrt, which a user can
+make on their own Mac with juicebox's `tools/gpu-precision/sweep.swift` and point the runtime at with
+`JUICEBOX_APPLE_MATH_DIR`, the iOS numbers are 54, 2,843, 3,557 and 324: almost the same.)
 
 Their causes, as far as they are known:
 
