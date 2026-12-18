@@ -135,7 +135,7 @@ state="${{XDG_CACHE_HOME:-$HOME/.cache}}/applejuice/{key}"
 mkdir -p "$state"
 # Every action's key carries what decides its outputs: Apple's files and this rule (the toolchain's identity), juicebox's
 # runtime, and the GPU actool and ibtool render on: none, or mtlvk with the Vulkan driver the loader finds (its
-# manifests and the libraries they name by path). A build with another GPU, or none, never reuses this one's results.
+# manifests and the libraries they name). A build with another GPU, or none, never reuses this one's results.
 gpu=none
 if [ -x {bin}/mtlvk ]; then
   manifests=$(echo "${{VK_DRIVER_FILES:-${{VK_ICD_FILENAMES:-}}}}" | tr : ' ')
@@ -145,7 +145,9 @@ if [ -x {bin}/mtlvk ]; then
     [ -f "$m" ] || continue
     files="$files $m"
     lib=$(sed -n 's/.*"library_path"[^"]*"\\([^"]*\\)".*/\\1/p' "$m")
-    case "$lib" in /*) [ -f "$lib" ] && files="$files $lib" ;; esac
+    # (a bare name is the loader's dlopen: found as ldconfig finds it)
+    case "$lib" in /*) ;; ?*) lib=$(ldconfig -p 2>/dev/null | awk -v n="$lib" '$1 == n {{ print $NF; exit }}') ;; esac
+    if [ -n "$lib" ] && [ -f "$lib" ]; then files="$files $lib"; fi
   done
   gpu="mtlvk:$(cat $files | sha256sum | cut -c1-64)"
 fi
