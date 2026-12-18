@@ -1,4 +1,7 @@
 common --enable_bzlmod
+# rules_apple and rules_swift with rules_applejuice's patches come from this account's registry, the rest from the BCR
+common --registry=https://raw.githubusercontent.com/AttilaTheFun/bazel_registry/main
+common --registry=https://bcr.bazel.build
 build --ios_multi_cpus=sim_arm64
 build --ios_signing_cert_name=-
 # written by `bazel run @applejuice//:up`
