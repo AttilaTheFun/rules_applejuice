@@ -110,7 +110,9 @@ def _impl(mctx):
         name = "applejuice_xcode",
         apple_files = "@applejuice_apple_files//:applejuice-complete.json",
         runtime = "@applejuice_runtime//:BUILD.bazel",
+        runtime_identity = "@applejuice_runtime//:identity.txt",
         key = identity.split("+")[0].split(":")[-1][:16],
+        identity = identity,
     )
     applejuice_toolchain_repo(
         name = "applejuice",

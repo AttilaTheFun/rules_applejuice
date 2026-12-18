@@ -133,6 +133,23 @@ def _impl(rctx):
 set -eu
 state="${{XDG_CACHE_HOME:-$HOME/.cache}}/applejuice/{key}"
 mkdir -p "$state"
+# Every action's key carries what decides its outputs: Apple's files and this rule (the toolchain's identity), juicebox's
+# runtime, and the GPU actool and ibtool render on: none, or mtlvk with the Vulkan driver the loader finds (its
+# manifests and the libraries they name by path). A build with another GPU, or none, never reuses this one's results.
+gpu=none
+if [ -x {bin}/mtlvk ]; then
+  manifests=$(echo "${{VK_DRIVER_FILES:-${{VK_ICD_FILENAMES:-}}}}" | tr : ' ')
+  [ -n "$manifests" ] || manifests=$(ls /etc/vulkan/icd.d/*.json /usr/local/share/vulkan/icd.d/*.json /usr/share/vulkan/icd.d/*.json 2>/dev/null || true)
+  files={bin}/mtlvk
+  for m in $manifests; do
+    [ -f "$m" ] || continue
+    files="$files $m"
+    lib=$(sed -n 's/.*"library_path"[^"]*"\([^"]*\)".*/\1/p' "$m")
+    case "$lib" in /*) [ -f "$lib" ] && files="$files $lib" ;; esac
+  done
+  gpu="mtlvk:$(cat $files | sha256sum | cut -c1-64)"
+fi
+identity="{identity}+{runtime_identity}+gpu:$gpu"
 {bin}/applejuice up {tree} --mode root --prefix "$state/prefix" --state "$state/run" --launcher {launcher} \\
   --jobs {bin}/disabled-jobs.json --ajd {bin}/ajd.c $(test -x {bin}/mtlvk && echo --mtlvk {bin}/mtlvk) "$@"
 rc="${{BUILD_WORKSPACE_DIRECTORY:-.}}/.applejuice.bazelrc"
@@ -140,6 +157,7 @@ cat > "$rc" <<RC
 # rules_applejuice: Apple builds through macOS booted by bazel run @applejuice//:up (written by it; not to commit)
 build --extra_toolchains=@applejuice//:all
 build --xcode_version_config=@applejuice//:host_xcodes
+build --action_env=APPLEJUICE_IDENTITY=$identity
 build --action_env=APPLEJUICE_SOCKET=$state/run/aj.sock
 build --action_env=DEVELOPER_DIR={forwarders}
 build --action_env=SDKROOT=__APPLEJUICE_SDKROOT__
@@ -150,6 +168,8 @@ RC
 echo "applejuice: macOS is up; $rc written"
 """.format(
         key = rctx.attr.key,
+        identity = rctx.attr.identity,
+        runtime_identity = rctx.read(rctx.attr.runtime_identity).strip(),
         bin = str(runtime),
         tree = tree,
         launcher = rctx.attr.launcher,
@@ -174,7 +194,9 @@ applejuice_xcode = repository_rule(
     attrs = {
         "apple_files": attr.label(mandatory = True, doc = "applejuice_apple_files' marker (fetches the tree first)"),
         "runtime": attr.label(mandatory = True, doc = "the runtime repository's BUILD file (its bin/ beside it)"),
+        "runtime_identity": attr.label(mandatory = True, doc = "the runtime repository's identity.txt"),
         "key": attr.string(mandatory = True, doc = "a short name for this toolchain's boot state (from its identity)"),
+        "identity": attr.string(mandatory = True, doc = "the toolchain's identity (Apple's files and the rule's version)"),
         "launcher": attr.string(default = "/usr/local/bin/darling", doc = "Darling's launcher (juicebox's runtime)"),
         "_build_template": attr.label(default = "//applejuice/private:xcode.BUILD.tpl"),
     },
