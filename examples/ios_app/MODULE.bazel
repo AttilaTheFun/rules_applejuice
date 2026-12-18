@@ -26,5 +26,5 @@ applejuice.macos(
 )
 # juicebox's runtime 0.1.0 (its release: open-source code only, with its own glibc; relocated where it's unpacked).
 # One line: juicebox's release workflow checks a new runtime by rewriting it to that asset.
-applejuice.runtime(urls = ["https://github.com/AttilaTheFun/juicebox/releases/download/v0.1.0/applejuice-runtime-0.1.0-linux-aarch64.tar.zst"], sha256 = "196f4405f692faba66527417dcc91c1ea3ae1ef0402b24f0e163861e9e88e092")
+applejuice.runtime(urls = ["https://github.com/AttilaTheFun/juicebox/releases/download/v0.1.0/applejuice-runtime-0.1.0-linux-aarch64.tar.zst"], sha256 = "155ebedcfabc2bb53544e8fa3ff74863afb86e913d8777fd1f1d49d74dc6e6e8")
 use_repo(applejuice, "applejuice")
