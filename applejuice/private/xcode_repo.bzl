@@ -156,16 +156,17 @@ identity="{identity}+{runtime_identity}+gpu:$gpu"
   --jobs {bin}/disabled-jobs.json --ajd {bin}/ajd.c $(test -x {bin}/mtlvk && echo --mtlvk {bin}/mtlvk) "$@"
 rc="${{BUILD_WORKSPACE_DIRECTORY:-.}}/.applejuice.bazelrc"
 cat > "$rc" <<RC
-# rules_applejuice: Apple builds through macOS booted by bazel run @applejuice//:up (written by it; not to commit)
-build --extra_toolchains=@applejuice//:all
-build --xcode_version_config=@applejuice//:host_xcodes
-build --action_env=APPLEJUICE_IDENTITY=$identity
-build --action_env=APPLEJUICE_SOCKET=$state/run/aj.sock
-build --action_env=DEVELOPER_DIR={forwarders}
-build --action_env=SDKROOT=__APPLEJUICE_SDKROOT__
+# rules_applejuice: Apple builds through macOS booted by bazel run @applejuice//:up (written by it; not to commit).
+# Under --config=applejuice only, so that try-importing it changes no other build.
+build:applejuice --extra_toolchains=@applejuice//:all
+build:applejuice --xcode_version_config=@applejuice//:host_xcodes
+build:applejuice --action_env=APPLEJUICE_IDENTITY=$identity
+build:applejuice --action_env=APPLEJUICE_SOCKET=$state/run/aj.sock
+build:applejuice --action_env=DEVELOPER_DIR={forwarders}
+build:applejuice --action_env=SDKROOT=__APPLEJUICE_SDKROOT__
 # (rules_swift's worker: its __BAZEL_SWIFT_TOOLCHAIN_PATH__, which on a Mac it asks /usr/bin/xcrun for)
-build --action_env=TOOLCHAIN_PATH=/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain
-build --action_env=PATH={path_tools}:/usr/bin:/bin:/usr/sbin:/sbin
+build:applejuice --action_env=TOOLCHAIN_PATH=/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain
+build:applejuice --action_env=PATH={path_tools}:/usr/bin:/bin:/usr/sbin:/sbin
 RC
 echo "applejuice: macOS is up; $rc written"
 """.format(

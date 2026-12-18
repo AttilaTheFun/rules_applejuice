@@ -48,11 +48,20 @@ applejuice.runtime(…)  # juicebox's runtime
 use_repo(applejuice, "applejuice")
 ```
 
-and in `.bazelrc`: `try-import %workspace%/.applejuice.bazelrc`. Then, before building:
+and in `.bazelrc`, the config Apple builds take (its static flags here define it; `up` writes the rest: the paths, the
+socket and the toolchain's identity, all under `build:applejuice`, so no other build changes):
+
+```
+build:applejuice --extra_toolchains=@applejuice//:all
+build:applejuice --xcode_version_config=@applejuice//:host_xcodes
+try-import %workspace%/.applejuice.bazelrc
+```
+
+Then, before building (with `--config=applejuice`, or `build --config=applejuice` in `.bazelrc`):
 
 ```sh
 bazel run @applejuice//:up     # boots macOS on Apple's files; writes .applejuice.bazelrc (don't commit it)
-bazel build //your:app
+bazel build --config=applejuice //your:app
 bazel run @applejuice//:down
 ```
 
