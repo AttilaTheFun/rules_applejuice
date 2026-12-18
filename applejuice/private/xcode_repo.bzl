@@ -153,7 +153,15 @@ if [ -x {bin}/mtlvk ]; then
     case "$lib" in /*) ;; ?*) lib=$(ldconfig -p 2>/dev/null | awk -v n="$lib" '$1 == n {{ print $NF; exit }}') ;; esac
     if [ -n "$lib" ] && [ -f "$lib" ]; then files="$files $lib"; fi
   done
-  gpu="mtlvk:$(cat $files | sha256sum | cut -c1-64)"
+  # lavapipe's Mac rcp/rsqrt tables (juicebox's mesa/README.md: optional, private): loaded only when the directory is
+  # set and holds all three at their size, so the same test here; their bytes, or none
+  tables=none
+  d=${{JUICEBOX_APPLE_MATH_DIR:-}}
+  if [ -n "$d" ] && [ "$(stat -c %s "$d/rcp.b0.bin" "$d/rsqrt.b0.bin" "$d/rsqrt.b1.bin" 2>/dev/null | sort -u)" = 33554432 ] \
+    && [ "$(stat -c %s "$d/rcp.b0.bin" "$d/rsqrt.b0.bin" "$d/rsqrt.b1.bin" 2>/dev/null | wc -l)" = 3 ]; then
+    tables=$(cat "$d/rcp.b0.bin" "$d/rsqrt.b0.bin" "$d/rsqrt.b1.bin" | sha256sum | cut -c1-64)
+  fi
+  gpu="mtlvk:$(cat $files | sha256sum | cut -c1-64)+tables:$tables"
 fi
 identity="{identity}+{runtime_identity}+gpu:$gpu"
 {bin}/applejuice up {tree} --mode root --prefix "$state/prefix" --state "$state/run" --launcher {launcher} \\

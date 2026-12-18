@@ -78,7 +78,8 @@ the repository's path, not declared:
 - the action key carries the toolchain's identity: every input's sha256 and the rule's version
   (`xcode:<sha256>+macos:<sha256>+rule:<n>`, or `toolchain:<sha256>+rule:<n>`), juicebox's runtime
   (`runtime:<sha256>`, or a development runtime's programs' hash), and the GPU actool and ibtool render on
-  (`gpu:none`, or `gpu:mtlvk:<sha256>` of mtlvk and the Vulkan driver the loader finds), as
+  (`gpu:none`, or `gpu:mtlvk:<sha256>` of mtlvk and the Vulkan driver the loader finds, with
+  `+tables:<sha256>` of lavapipe's Mac rcp/rsqrt tables when it loads them, else `+tables:none`), as
   `--action_env=APPLEJUICE_IDENTITY` in the `.applejuice.bazelrc` that `up` writes; so a change of input, rule,
   runtime or GPU re-keys every action (an icon rendered without a GPU is blank, and never shared with one rendered on
   mtlvk);
