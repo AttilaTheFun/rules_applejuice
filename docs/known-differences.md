@@ -10,7 +10,7 @@ What differs, for Visor's icon (Xcode 27.2, compared with a Nimbus macOS VM, 202
 
 | Rendering | Pixels that differ | By |
 |---|---|---|
-| The 120 px app icon (`AppIcon60x60@2x`) | 54 of 14,400 | 1 in one 8-bit channel |
+| The 120 px app icon (`Visor60x60@2x.png`) | 54 of 14,400 | 1 in one 8-bit channel |
 | The 1024 px icon in the asset catalog, any appearance | 2,843 of 1,048,576 | 1 (88 channels by 2) |
 | Dark appearance | 3,557 of 1,048,576 | 1 or 2 |
 | Tinted appearance | 324 of 1,048,576 | 1 or 2 |
