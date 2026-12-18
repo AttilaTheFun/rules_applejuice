@@ -8,16 +8,32 @@ def _runtime_impl(rctx):
     if rctx.attr.path:
         # (its programs, and what `applejuice up` reads: ajd's source, compiled in macOS at boot, and the jobs it
         # disables)
-        for name in ["applejuice", "unxip", "ipsw", "ajrun", "dscbake", "ajd.c", "ajd_request.h", "disabled-jobs.json"]:
-            rctx.symlink(rctx.attr.path + "/" + name, "bin/" + name)
+        names = ["applejuice", "unxip", "ipsw", "ajrun", "dscbake", "ajd.c", "ajd_request.h", "disabled-jobs.json"]
         # (Metal on Vulkan: without a GPU, actool renders an Icon Composer icon blank)
+        # (watched whether or not it's there: adding or removing it re-fetches)
+        rctx.watch(rctx.attr.path + "/mtlvk")
         if rctx.path(rctx.attr.path + "/mtlvk").exists:
-            rctx.symlink(rctx.attr.path + "/mtlvk", "bin/mtlvk")
+            names.append("mtlvk")
+        for name in names:
+            rctx.symlink(rctx.attr.path + "/" + name, "bin/" + name)
+        # (a development runtime is unpinned: its identity is its programs' contents, read again whenever one changes)
+        paths = [rctx.attr.path + "/" + name for name in names]
+        for path in paths:
+            rctx.watch(path)
+        result = rctx.execute(["sh", "-c", 'cat "$@" | sha256sum', "sh"] + paths)
+        if result.return_code != 0:
+            fail("applejuice: hashing the runtime's programs: " + result.stderr)
+        identity = "runtime-path:" + result.stdout[:64]
     else:
+        if len(rctx.attr.sha256) != 64:
+            fail("applejuice.runtime: sha256 must be 64 hex digits")
         rctx.download_and_extract(url = rctx.attr.urls, sha256 = rctx.attr.sha256)
+        identity = "runtime:" + rctx.attr.sha256.lower()
+    # (part of every action's key, with the toolchain's and the GPU's: applejuice/private/xcode_repo.bzl's up.sh)
+    rctx.file("identity.txt", identity + "\n")
     rctx.file("BUILD.bazel", """\
 # juicebox's runtime: its code only (rules_applejuice: applejuice/private/apple_files.bzl)
-exports_files(glob(["bin/*"]), visibility = ["//visibility:public"])
+exports_files(glob(["bin/*"]) + ["identity.txt"], visibility = ["//visibility:public"])
 """)
 
 applejuice_runtime = repository_rule(

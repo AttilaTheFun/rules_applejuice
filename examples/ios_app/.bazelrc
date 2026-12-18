@@ -4,5 +4,9 @@ common --registry=https://raw.githubusercontent.com/AttilaTheFun/bazel_registry/
 common --registry=https://bcr.bazel.build
 build --ios_multi_cpus=sim_arm64
 build --ios_signing_cert_name=-
-# written by `bazel run @applejuice//:up`
+# Apple builds through rules_applejuice: --config=applejuice, its static flags here (which define it before `up` has
+# run), the rest (paths, socket, identity) from what `bazel run @applejuice//:up` writes
+build --config=applejuice
+build:applejuice --extra_toolchains=@applejuice//:all
+build:applejuice --xcode_version_config=@applejuice//:host_xcodes
 try-import %workspace%/.applejuice.bazelrc
