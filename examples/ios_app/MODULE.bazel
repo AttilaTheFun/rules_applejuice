@@ -24,5 +24,7 @@ applejuice.macos(
     urls = ["https://updates.cdn-apple.com/2026FallFCS/59241290-5d51-4ca8-9df4-31624b9a4eac/UniversalMac_27.0.1_26A434_Restore.ipsw"],
     sha256 = "2f016638293c3e641b8b25391a76fbc16563b3711915a5551cf8aa0f5598a5c1",
 )
-applejuice.runtime(path = "/opt/applejuice-runtime")
+# juicebox's runtime 0.1.0 (its release: open-source code only, with its own glibc; relocated where it's unpacked).
+# One line: juicebox's release workflow checks a new runtime by rewriting it to that asset.
+applejuice.runtime(urls = ["https://github.com/AttilaTheFun/juicebox/releases/download/v0.1.0/applejuice-runtime-0.1.0-linux-aarch64.tar.zst"], sha256 = "155ebedcfabc2bb53544e8fa3ff74863afb86e913d8777fd1f1d49d74dc6e6e8")
 use_repo(applejuice, "applejuice")
