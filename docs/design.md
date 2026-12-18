@@ -94,7 +94,7 @@ the repository's path, not declared:
 
 | repository | from | holds |
 |---|---|---|
-| `applejuice_runtime` | juicebox's release (sha256-pinned), or a local path (development) | `applejuice` (make-root, first launch, license, up), `unxip`, `dscbake`, `ajrun`, `ipsw` (blacktop's, MIT), and later Darling, applehost and mtlvk: juicebox's code and its dependencies', never Apple's |
+| `applejuice_runtime` | juicebox's release (sha256-pinned), or a local path (development) | `applejuice` (make-root, first launch, license, up), `unxip`, `dscbake`, `ajrun`, `ipsw` (blacktop's, MIT), Darling, applehost, mtlvk with lavapipe, and every Linux library they load (glibc and its loader too), relocated where it's unpacked (juicebox's docs/runtime-bundle.md): juicebox's code and its dependencies', never Apple's |
 | `applejuice_apple_files` | the user's xip and IPSW, or their archive | Apple's root with Xcode in it, unpacked; `applejuice-complete.json` last |
 | `applejuice` | the user's MODULE.bazel | the toolchain's identity and inputs, and the toolchains |
 
