@@ -78,10 +78,9 @@ def _impl(mctx):
         fail("applejuice: give either applejuice.toolchain(...) or applejuice.xcode(...) with applejuice.macos(...), not both")
     if not toolchain and not (xcode and macos):
         fail("applejuice: applejuice.xcode(...) and applejuice.macos(...) both, or applejuice.toolchain(...)")
-    if xcode and not xcode.accept_xcode_license:
-        fail("applejuice.xcode: Xcode's tools need Xcode's license accepted, and that is yours to do. If you accept " +
-             "it (the license this Xcode carries, as `sudo xcodebuild -license accept` accepts it on a Mac), add " +
-             "accept_xcode_license = True to applejuice.xcode(...).")
+    # (an Xcode whose license isn't accepted is refused when its files are fetched, by the build that needs them, not
+    # here: `bazel mod graph` and the like evaluate every extension, and a workspace that only declares the toolchain
+    # must keep working)
     inputs = {}
     for name, tag in [("xcode", xcode), ("macos", macos), ("toolchain", toolchain)]:
         if tag:
@@ -89,7 +88,7 @@ def _impl(mctx):
                 fail("applejuice.%s: sha256 must be 64 hex digits" % name)
             inputs[name] = {"urls": tag.urls, "sha256": tag.sha256.lower()}
             if name == "xcode":
-                inputs[name]["accept_xcode_license"] = True
+                inputs[name]["accept_xcode_license"] = tag.accept_xcode_license
             if name == "toolchain" and tag.path:
                 inputs[name]["path"] = tag.path
             if not tag.urls and not (name == "toolchain" and tag.path):
