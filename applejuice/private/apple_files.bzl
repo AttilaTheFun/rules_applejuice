@@ -77,6 +77,10 @@ def _impl(rctx):
     inputs = json.decode(rctx.attr.inputs)
     tools = rctx.path(rctx.attr.runtime).dirname.get_child("bin")
     applejuice, unxip, ipsw = str(tools.get_child("applejuice")), str(tools.get_child("unxip")), str(tools.get_child("ipsw"))
+    if "xcode" in inputs and not inputs["xcode"].get("accept_xcode_license"):
+        fail("applejuice.xcode: Xcode's tools need Xcode's license accepted, and that is yours to do. If you accept " +
+             "it (the license this Xcode carries, as `sudo xcodebuild -license accept` accepts it on a Mac), set " +
+             "accept_xcode_license = True in applejuice.xcode(...).")
     rctx.delete(_MARKER)
     if "toolchain" in inputs:
         archive = inputs["toolchain"]
