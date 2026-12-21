@@ -1,5 +1,8 @@
 # Known differences: Icon Composer icons
 
+(These numbers are for juicebox's runtime 0.1.0, 2026-12-18. What has changed since, and everything else that still
+differs from building on a Mac, is in [burndown.md](burndown.md).)
+
 An app built with rules_applejuice is byte for byte the one Xcode builds on a Mac, except for one kind of file: the
 raster images actool renders from an Icon Composer (`.icon`) document. actool draws those on the GPU (RenderBox, through
 Metal), and juicebox runs Metal on Linux through mtlvk, metal2vulkan and lavapipe (Mesa's CPU Vulkan driver). Every
