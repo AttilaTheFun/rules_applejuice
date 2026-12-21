@@ -37,6 +37,8 @@ juicebox's main is ahead of that runtime (see O1).
 ## Not measured yet
 
 - Tests through rules_apple (`ios_unit_test`, `ios_ui_test`) and the simulator from rules_applejuice. In juicebox
-  itself, XCUITest currently can't read an app's elements (juicebox's burndown, S1).
+  itself, XCUITest runs again with juicebox#169 (2026-12-21): its own Counter UI test passes, and so does Visor's
+  `testFixtureSlashCommands`; Visor's `testFixtureScreens` shoots 11 of its 12 screens (juicebox's burndown, S1).
+  Swift Testing's exit tests pass there too (S9).
 - Apps other than Visor and examples/ios_app; macOS, watchOS and visionOS bundles.
 - Signing with a real identity in the container.
