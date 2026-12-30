@@ -1,0 +1,48 @@
+# rules_applejuice's check before a merge, one of its two CI jobs (the other is release.yml's; Logan, 2026-12-30): each
+# pull request, on Nimbus' `ci` runner (local/ci): tools/signature-check's own tests, and examples/ios_app on juicebox's
+# released runtime, HelloJuice byte for byte a Mac's (HelloJuice_is_the_macs). Visor's app against the Mac's is the
+# release's. Apple's xip and restore image come from Nimbus' private file server only for the check and are deleted
+# after; no artifacts, no secrets. A change to the documents alone runs nothing, a draft only once it's ready for review;
+# a new push ends the run of the one before.
+name: ci
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths-ignore: ["**.md"]
+permissions:
+  contents: read
+concurrency:
+  group: rules_applejuice-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  pr:
+    # (a fork's code never runs on Nimbus)
+    if: github.event.pull_request.head.repo.full_name == github.repository && !github.event.pull_request.draft
+    runs-on: [self-hosted, ci]
+    timeout-minutes: 60
+    env:
+      XIP_SHA256: c28b05526225394fa4017d7f9919c1c898822713edca68872cb4701599f01978
+      IPSW_SHA256: 2f016638293c3e641b8b25391a76fbc16563b3711915a5551cf8aa0f5598a5c1
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - name: tools/signature-check's tests
+        run: |
+          cd tools/signature-check && swift build -j 8 --build-tests && swift test --skip-build
+      - name: Apple's files (Nimbus' private file server)
+        run: |
+          HOST=$(sed -n 's|^build --remote_cache=http://\([^:]*\):.*|\1|p' ~/.bazelrc | head -1)
+          mkdir -p /srv/apple && cd /srv/apple
+          curl -fsS --netrc -o macos.ipsw "http://$HOST:7490/files/sha256/$IPSW_SHA256"
+          curl -fsS --netrc -o Xcode_27.2.xip "http://$HOST:7490/files/sha256/$XIP_SHA256"
+          printf '%s  %s\n' "$IPSW_SHA256" macos.ipsw "$XIP_SHA256" Xcode_27.2.xip | sha256sum -c
+      - name: HelloJuice on the released runtime, byte for byte a Mac's
+        run: |
+          cd examples/ios_app
+          sed -i "s|https://updates.cdn-apple.com/[^\"]*|file:///srv/apple/macos.ipsw|" MODULE.bazel
+          bazel run --remote_cache= @applejuice//:up
+          bazel test --remote_cache= --test_output=errors //:HelloJuice_is_the_macs
+      - if: always()
+        name: Down; Apple's files gone
+        run: |
+          (cd examples/ios_app && bazel run --remote_cache= @applejuice//:down; bazel clean --expunge) || true
+          rm -rf /srv/apple
