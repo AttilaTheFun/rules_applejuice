@@ -2,7 +2,8 @@ import Foundation
 
 /// Whether an app built with rules_applejuice differs from Xcode's only where it may: by the files
 /// rules_applecross's xcode_equivalence.py accepted as approximately equal (Icon Composer rasters: `accepted`), and by
-/// the signatures over them. Every other file must be byte for byte Xcode's, except:
+/// the signatures over them. A symbolic link must lead where Xcode's does. Every other file must be byte for byte Xcode's,
+/// except:
 /// - a bundle's `_CodeSignature/CodeResources`, which may differ only in the entries for accepted files (their hashes),
 ///   every other key and entry the same;
 /// - a Mach-O file with a code signature, which may differ only in that signature: the same bytes before it, the
@@ -40,6 +41,12 @@ public enum SignatureCheck {
         for path in Set(left).union(right).sorted() {
             guard left.contains(path) else { findings.append(.init(path: path, verdict: .different("only in ours"))); continue }
             guard right.contains(path) else { findings.append(.init(path: path, verdict: .different("only in Xcode's"))); continue }
+            let links = (link(xcode + "/" + path), link(ours + "/" + path))
+            if links != (nil, nil) {
+                let (theirs, own) = (links.0.map { "a link to \($0)" } ?? "a file", links.1.map { "a link to \($0)" } ?? "a file")
+                findings.append(.init(path: path, verdict: links.0 == links.1 ? .identical : .different("\(theirs) in Xcode's, \(own) in ours")))
+                continue
+            }
             let a = try Data(contentsOf: URL(fileURLWithPath: xcode + "/" + path))
             let b = try Data(contentsOf: URL(fileURLWithPath: ours + "/" + path))
             findings.append(.init(path: path, verdict: judge(path: path, a, b, accepted: accepted)))
@@ -132,16 +139,20 @@ public enum SignatureCheck {
         return (Data(bytes[0..<signature]), signature)
     }
 
-    /// Every regular file below `root`, relative to it.
+    /// Every file and every symbolic link below `root`, relative to it: a link that leads to a folder or to nothing included.
     static func files(below root: String) throws -> Set<String> {
         guard let walker = FileManager.default.enumerator(atPath: root) else { throw CocoaError(.fileNoSuchFile) }
         var found: Set<String> = []
         while let relative = walker.nextObject() as? String {
+            let path = root + "/" + relative
             var directory: ObjCBool = false
-            if FileManager.default.fileExists(atPath: root + "/" + relative, isDirectory: &directory), !directory.boolValue {
+            if link(path) != nil || (FileManager.default.fileExists(atPath: path, isDirectory: &directory) && !directory.boolValue) {
                 found.insert(relative)
             }
         }
         return found
     }
+
+    /// Where the symbolic link at `path` leads, as written in it; nil for anything else.
+    static func link(_ path: String) -> String? { try? FileManager.default.destinationOfSymbolicLink(atPath: path) }
 }

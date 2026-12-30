@@ -86,3 +86,24 @@ func plist(_ files: [String: String], extra: String = "") -> Data {
     #expect(findings[0].verdict == .identical)
     #expect(!findings[1].verdict.isAllowed)
 }
+
+@Test func aLinkIsJudgedByWhereItLeads() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("signature-check-" + UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    func app(_ name: String, links: [String: String]) throws -> String {
+        let folder = root.appendingPathComponent(name)
+        try FileManager.default.createDirectory(at: folder.appendingPathComponent("Versions/A"), withIntermediateDirectories: true)
+        try Data([1]).write(to: folder.appendingPathComponent("Versions/A/Kit"))
+        for (link, target) in links {
+            try FileManager.default.createSymbolicLink(atPath: folder.appendingPathComponent(link).path, withDestinationPath: target)
+        }
+        return folder.path
+    }
+    let xcode = try app("xcode", links: ["Versions/Current": "A", "gone": "nowhere"])
+    let same = try app("same", links: ["Versions/Current": "A", "gone": "nowhere"])
+    let moved = try app("moved", links: ["Versions/Current": "../Versions/A", "gone": "nowhere"])
+    let without = try app("without", links: ["Versions/Current": "A"])
+    #expect(try SignatureCheck.check(xcode: xcode, ours: same, accepted: []).allSatisfy { $0.verdict == .identical })
+    #expect(try SignatureCheck.check(xcode: xcode, ours: moved, accepted: []).filter { !$0.verdict.isAllowed }.map(\.path) == ["Versions/Current"])
+    #expect(try SignatureCheck.check(xcode: xcode, ours: without, accepted: []).filter { !$0.verdict.isAllowed }.map(\.path) == ["gone"])
+}
